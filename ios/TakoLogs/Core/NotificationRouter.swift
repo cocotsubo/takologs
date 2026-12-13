@@ -1,0 +1,63 @@
+import Foundation
+import UIKit
+import UserNotifications
+
+/// Délégué des notifications de TakoLogs (lot 01 — correctif du crash au toucher d'une notification).
+///
+/// - Installé dès `TakoLogsApp.init()`, donc avant la fin du lancement : un toucher qui lance l'app à froid est bien reçu.
+/// - Utilise les variantes à *completion handler* : les variantes `async` appelées hors du fil principal
+///   faisaient planter l'app quand on touchait une notification.
+/// - Chaque toucher devient un lien `takologs://…` traité par l'app (bonne page ouverte).
+final class TakoNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = TakoNotificationDelegate()
+
+    func install() {
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    /// Affiche aussi les notifications quand l'app est ouverte.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
+    }
+
+    /// Toucher d'une notification ou d'un de ses boutons (« Pris ✓ », « Plus tard », « Ça va / Pas top »).
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        // On ne garde que des chaînes : rien de non transférable ne passe d'un fil à l'autre.
+        var info: [String: String] = [:]
+        for (k, v) in response.notification.request.content.userInfo {
+            if let k = k as? String, let v = v as? String { info[k] = v }
+        }
+        let action = response.actionIdentifier
+        let requestId = response.notification.request.identifier
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                CareScheduler.handle(action: action, info: info)
+                if action == UNNotificationDefaultActionIdentifier,
+                   let url = TakoNotificationDelegate.deepLink(requestId: requestId, info: info) {
+                    TakoIntentBridge.open(url)
+                }
+            }
+            completionHandler()
+        }
+    }
+
+    /// Page à ouvrir selon le type de notification.
+    static func deepLink(requestId: String, info: [String: String]) -> URL? {
+        let s: String?
+        switch info["kind"] {
+        case "pharma", "low": s = "takologs://pharmacy"
+        case "tolerance": s = "takologs://tolerance"
+        case "tip", "craving": s = "takologs://tips"
+        case "weekly": s = "takologs://logs"
+        case "checkin":
+            if let id = info["exp"], let enc = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                s = "takologs://experience?id=\(enc)"
+            } else { s = "takologs://session" }
+        default:
+            s = requestId.hasPrefix("tako-plan-") ? "takologs://session" : nil
+        }
+        return s.flatMap(URL.init(string:))
+    }
+}

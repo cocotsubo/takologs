@@ -6,9 +6,27 @@ Application web / PWA pour suivre sa consommation, consulter des fiches de subst
 
 [takohelp.com](https://takohelp.com) · version **21.1** · [cocotsubo/takologs](https://github.com/cocotsubo/takologs)
 
+> **Nouveau : app iOS native — TakoLogs 50.0.** Code SwiftUI (Liquid Glass, widgets, Live Activity, Apple Watch) dans [`ios/`](ios/). Détails : [`ios/README.md`](ios/README.md).
+
 <p align="center">
   <img src="screenshots/ftp-home-fixed.png" alt="Accueil TakoLogs" width="820" />
 </p>
+
+---
+
+## App iOS (TakoLogs 50.0)
+
+Application **SwiftUI native** (iOS 26) dans le dossier [`ios/`](ios/) : ouvrir `ios/TakoLogs.xcodeproj` (Xcode 26+), choisir sa Team dans *Signing & Capabilities* pour les 3 cibles (TakoLogs, TakoLogsWidgets, TakoLogsWatch), lancer **TakoLogs**.
+
+- Liquid Glass, police Josefin Sans partout, 14 icônes et thèmes (dont **Eden**), molécules qui tournent en fond.
+- Session en cours épinglée sur l’accueil, **Live Activity / Dynamic Island** avec une courbe par substance à sa couleur.
+- Journal : sessions, favoris, filtres, courbes et cumuls, lieu, notes horodatées avec photo / vocal / fichier, « Faire un point », compte rendu structuré.
+- **Substances personnalisées** (comme PsychonautWiki Journal), statistiques et récits par fiche.
+- Pharmacie (scan des boîtes, rappels, historique), Sevrage, rapport PDF pour un médecin.
+- **TakoAI** qui agit dans l’app (session, note, rappel, recherche) avec journal de ses actions ; suppressions refusées.
+- Synchronisation avec le compte du site ; correctif serveur dans [`ios/server-patch/`](ios/server-patch/LISEZ-MOI.md).
+
+Historique détaillé des lots : `ios/LOT-01-STABILISATION.md` → `ios/LOT-10-SUITE.md`. Statut : **à tester** (compilé et validé partiellement sur iPhone).
 
 ---
 

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.takohelp.takologs</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>takologs</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Pour lire la musique de ta session depuis Apple Music et faire danser la courbe.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Pour scanner les boîtes de médicaments de Ma pharmacie, et pour que TakoAI estime une quantité à partir d’une photo. Les images restent sur ton appareil.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Pour déverrouiller TakoLogs sans taper ton code.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>TakoLogs lit ta fréquence cardiaque pendant une session pour l’afficher sur la courbe. Rien ne quitte ton appareil.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>TakoLogs peut enregistrer les fréquences cardiaques que tu saisis à la main dans Santé.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Pour afficher les ressources de réduction des risques autour de toi. Ta position n’est jamais enregistrée.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Pour enregistrer une note vocale dans ta session. L’enregistrement reste sur ton iPhone.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Pour enregistrer l’image de ta session si tu choisis de la partager.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>JosefinSans-Regular.ttf</string>
+		<string>JosefinSans-SemiBold.ttf</string>
+		<string>JosefinSans-Bold.ttf</string>
+		<string>NunitoSans-Regular.ttf</string>
+		<string>NunitoSans-SemiBold.ttf</string>
+		<string>NunitoSans-Bold.ttf</string>
+		<string>NunitoSans-ExtraBold.ttf</string>
+		<string>Fonts/JosefinSans-Regular.ttf</string>
+		<string>Fonts/JosefinSans-SemiBold.ttf</string>
+		<string>Fonts/JosefinSans-Bold.ttf</string>
+		<string>Fonts/NunitoSans-Regular.ttf</string>
+		<string>Fonts/NunitoSans-SemiBold.ttf</string>
+		<string>Fonts/NunitoSans-Bold.ttf</string>
+		<string>Fonts/NunitoSans-ExtraBold.ttf</string>
+	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>plus.circle.fill</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Ajouter une substance</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.takohelp.takologs.add</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>square.and.pencil</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Créer une session</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.takohelp.takologs.newsession</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>waveform.path.ecg</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Session en cours</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.takohelp.takologs.session</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>note.text.badge.plus</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Note de session</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.takohelp.takologs.note</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>chart.bar.fill</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Statistiques</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.takohelp.takologs.stats</string>
+		</dict>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+</dict>
+</plist>

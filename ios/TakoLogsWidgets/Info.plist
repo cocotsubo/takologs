@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>JosefinSans-Regular.ttf</string>
+		<string>JosefinSans-SemiBold.ttf</string>
+		<string>JosefinSans-Bold.ttf</string>
+		<string>NunitoSans-Regular.ttf</string>
+		<string>NunitoSans-SemiBold.ttf</string>
+		<string>NunitoSans-Bold.ttf</string>
+		<string>NunitoSans-ExtraBold.ttf</string>
+		<string>Fonts/JosefinSans-Regular.ttf</string>
+		<string>Fonts/JosefinSans-SemiBold.ttf</string>
+		<string>Fonts/JosefinSans-Bold.ttf</string>
+		<string>Fonts/NunitoSans-Regular.ttf</string>
+		<string>Fonts/NunitoSans-SemiBold.ttf</string>
+		<string>Fonts/NunitoSans-Bold.ttf</string>
+		<string>Fonts/NunitoSans-ExtraBold.ttf</string>
+	</array>
+</dict>
+</plist>
