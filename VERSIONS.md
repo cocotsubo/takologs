@@ -25,6 +25,15 @@ Les bêtas Grok (21.9.x, 21.10.x, 22.x) sont en [prerelease](https://github.com/
 
 | Version | Titre | Date | Pull request | Télécharger |
 |---|---|---|---|---|
+| **v50.0** (iOS) | TakoLogs 50 | 2026-12 | — | code source dans [`ios/`](ios/) |
+| **v49.7** (iOS) | Police & comptes rendus | 2026-12 | — | code source dans [`ios/`](ios/) |
+| **v49.6** (iOS) | Synchro & TakoAI | 2026-12 | — | code source dans [`ios/`](ios/) |
+| **v49.5** (iOS) | Fluidité & courbes | 2026-12 | — | code source dans [`ios/`](ios/) |
+| **v49.4** (iOS) | Accueil & Eden | 2026-12 | — | code source dans [`ios/`](ios/) |
+| **v49.3** (iOS) | Notes & fiches | 2026-12 | — | code source dans [`ios/`](ios/) |
+| **v49.2** (iOS) | Logs & sessions | 2026-12 | — | code source dans [`ios/`](ios/) |
+| **v49.1** (iOS) | Stabilisation | 2026-12 | — | code source dans [`ios/`](ios/) |
+| **v49.0** (iOS) | App iOS native | 2026-12 | — | code source dans [`ios/`](ios/) |
 | **v24.0** | FTP Grok (corrige) | 2026-08 | — | [zip](https://github.com/cocotsubo/takologs/releases/download/v24.0/TakoLogs-v24.0.zip) · [release](https://github.com/cocotsubo/takologs/releases/tag/v24.0) |
 | **v23.0** | FTP Grok | 2026-08 | — | [zip](https://github.com/cocotsubo/takologs/releases/download/v23.0/TakoLogs-v23.0.zip) · [release](https://github.com/cocotsubo/takologs/releases/tag/v23.0) |
 | **v22.9-beta** | FTP Grok (bêta) | 2026-08 | — | [zip](https://github.com/cocotsubo/takologs/releases/download/v22.9-beta/TakoLogs-22.9_beta.zip) · [release](https://github.com/cocotsubo/takologs/releases/tag/v22.9-beta) |

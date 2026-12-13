@@ -1,0 +1,612 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		2120A443C77F1680C1A0AB3A /* TakoLogsWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E58E3DE219A3A50511305417 /* TakoLogsWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		885367B167C6185CCFA90CC0 /* TakoLogsWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4768EDD3D7F58B14810FFB7E /* TakoLogsWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		431387EB7262E1CFC79B125E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4DC844ABCCFC0D132D087C1C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DB98B762FFD7DD3877EEA94A;
+			remoteInfo = TakoLogsWidgets;
+		};
+		726DB2C010138FC996D81E2B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4DC844ABCCFC0D132D087C1C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 582F4F120F494934CCEC893D;
+			remoteInfo = TakoLogsWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		12CBA3EE81CF4A793796A51B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				885367B167C6185CCFA90CC0 /* TakoLogsWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EDF90E391CDC99FB7D680A93 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				2120A443C77F1680C1A0AB3A /* TakoLogsWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0B8FE8C58B23D2288819C897 /* TakoLogs.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TakoLogs.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4768EDD3D7F58B14810FFB7E /* TakoLogsWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TakoLogsWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E58E3DE219A3A50511305417 /* TakoLogsWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TakoLogsWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		0E6BEB4AA1FF3724F1854B23 /* Exceptions for "Shared" folder in "TakoLogsWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				SessionActivityAttributes.swift,
+				TakoIntents.swift,
+			);
+			target = 582F4F120F494934CCEC893D /* TakoLogsWatch */;
+		};
+		2133BDBE6FCDCAB26538045A /* Exceptions for "TakoLogsWidgets" folder in "TakoLogsWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = DB98B762FFD7DD3877EEA94A /* TakoLogsWidgets */;
+		};
+		F91D5551ACD4CDD62ABA5753 /* Exceptions for "TakoLogs" folder in "TakoLogs" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = D2A57DC1D883FD21FB995169 /* TakoLogs */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		1FBA5ABDACC3E06E44EE5D3C /* TakoLogs */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F91D5551ACD4CDD62ABA5753 /* Exceptions for "TakoLogs" folder in "TakoLogs" target */,
+			);
+			path = TakoLogs;
+			sourceTree = "<group>";
+		};
+		5EC98E1CEFBCBC5171BCAA7D /* TakoLogsWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				2133BDBE6FCDCAB26538045A /* Exceptions for "TakoLogsWidgets" folder in "TakoLogsWidgets" target */,
+			);
+			path = TakoLogsWidgets;
+			sourceTree = "<group>";
+		};
+		BC4E9BE27FE79A75472CD249 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				0E6BEB4AA1FF3724F1854B23 /* Exceptions for "Shared" folder in "TakoLogsWatch" target */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		DE7B3BABCF2200D3C2A2418B /* TakoLogsWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TakoLogsWatch;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		08AC0A74E59A317E74C87888 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		622AC7E4D776776AD2B122B0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		67AF2B04584FED5CF9D2784A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		86024CAD1E83101D97359D73 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0B8FE8C58B23D2288819C897 /* TakoLogs.app */,
+				4768EDD3D7F58B14810FFB7E /* TakoLogsWidgets.appex */,
+				E58E3DE219A3A50511305417 /* TakoLogsWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FAD58DE7366495DB4650CFEF = {
+			isa = PBXGroup;
+			children = (
+				1FBA5ABDACC3E06E44EE5D3C /* TakoLogs */,
+				5EC98E1CEFBCBC5171BCAA7D /* TakoLogsWidgets */,
+				BC4E9BE27FE79A75472CD249 /* Shared */,
+				DE7B3BABCF2200D3C2A2418B /* TakoLogsWatch */,
+				86024CAD1E83101D97359D73 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		582F4F120F494934CCEC893D /* TakoLogsWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 162FD6E5D4B3AFEF31691E09 /* Build configuration list for PBXNativeTarget "TakoLogsWatch" */;
+			buildPhases = (
+				F64C27CBB9E4581653EA3CA6 /* Sources */,
+				08AC0A74E59A317E74C87888 /* Frameworks */,
+				E29E5F8D1294D9A75D0758E4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				BC4E9BE27FE79A75472CD249 /* Shared */,
+				DE7B3BABCF2200D3C2A2418B /* TakoLogsWatch */,
+			);
+			name = TakoLogsWatch;
+			packageProductDependencies = (
+			);
+			productName = TakoLogsWatch;
+			productReference = E58E3DE219A3A50511305417 /* TakoLogsWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D2A57DC1D883FD21FB995169 /* TakoLogs */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC573CC2B6EF8ABF3A944EA0 /* Build configuration list for PBXNativeTarget "TakoLogs" */;
+			buildPhases = (
+				A024173C8131C2DC80DA1972 /* Sources */,
+				67AF2B04584FED5CF9D2784A /* Frameworks */,
+				0C3BDA6506E21DC0B53C2D70 /* Resources */,
+				12CBA3EE81CF4A793796A51B /* Embed Foundation Extensions */,
+				EDF90E391CDC99FB7D680A93 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2254342BECCEAFBD04538E0A /* PBXTargetDependency */,
+				9FE730886283D9BA51EBA8D3 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				1FBA5ABDACC3E06E44EE5D3C /* TakoLogs */,
+				BC4E9BE27FE79A75472CD249 /* Shared */,
+			);
+			name = TakoLogs;
+			packageProductDependencies = (
+			);
+			productName = TakoLogs;
+			productReference = 0B8FE8C58B23D2288819C897 /* TakoLogs.app */;
+			productType = "com.apple.product-type.application";
+		};
+		DB98B762FFD7DD3877EEA94A /* TakoLogsWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DEA2B2128BD5D26112906E6D /* Build configuration list for PBXNativeTarget "TakoLogsWidgets" */;
+			buildPhases = (
+				3595135F328E2F53603159D0 /* Sources */,
+				622AC7E4D776776AD2B122B0 /* Frameworks */,
+				B1D1D91799AA19CF20C82288 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5EC98E1CEFBCBC5171BCAA7D /* TakoLogsWidgets */,
+				BC4E9BE27FE79A75472CD249 /* Shared */,
+			);
+			name = TakoLogsWidgets;
+			packageProductDependencies = (
+			);
+			productName = TakoLogsWidgets;
+			productReference = 4768EDD3D7F58B14810FFB7E /* TakoLogsWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4DC844ABCCFC0D132D087C1C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					582F4F120F494934CCEC893D = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					D2A57DC1D883FD21FB995169 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					DB98B762FFD7DD3877EEA94A = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = A7492CCDE30BE8F54F16B52E /* Build configuration list for PBXProject "TakoLogs" */;
+			developmentRegion = fr;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				fr,
+				en,
+				Base,
+			);
+			mainGroup = FAD58DE7366495DB4650CFEF;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D2A57DC1D883FD21FB995169 /* TakoLogs */,
+				DB98B762FFD7DD3877EEA94A /* TakoLogsWidgets */,
+				582F4F120F494934CCEC893D /* TakoLogsWatch */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0C3BDA6506E21DC0B53C2D70 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1D1D91799AA19CF20C82288 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E29E5F8D1294D9A75D0758E4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3595135F328E2F53603159D0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A024173C8131C2DC80DA1972 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F64C27CBB9E4581653EA3CA6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		2254342BECCEAFBD04538E0A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DB98B762FFD7DD3877EEA94A /* TakoLogsWidgets */;
+			targetProxy = 431387EB7262E1CFC79B125E /* PBXContainerItemProxy */;
+		};
+		9FE730886283D9BA51EBA8D3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 582F4F120F494934CCEC893D /* TakoLogsWatch */;
+			targetProxy = 726DB2C010138FC996D81E2B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		07DA1DBD6029E8DFF539BC9D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IconNight IconMono IconInk IconAurora IconOcean IconCurve IconNoel IconLove IconLab IconOLED IconHalloween IconNeon IconGalaxy IconEden";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_ENTITLEMENTS = TakoLogs/TakoLogs.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 50;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = R5RLEK7Y2X;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TakoLogs/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TakoLogs;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 50.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		58CDD1D45F7DB3A867334662 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 50;
+				DEVELOPMENT_TEAM = R5RLEK7Y2X;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TakoLogs;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.takohelp.takologs;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 50.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		8D36FD63B5A1BE206986234C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 50;
+				DEVELOPMENT_TEAM = R5RLEK7Y2X;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TakoLogs;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.takohelp.takologs;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 50.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
+		93CA950769EEC8CDD3F18739 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TakoLogsWidgets/TakoLogsWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 50;
+				DEVELOPMENT_TEAM = R5RLEK7Y2X;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TakoLogsWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TakoLogs;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 50.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A5D715366157623287B73EA0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		DA5D49C5EA122DD90FC9459C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TakoLogsWidgets/TakoLogsWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 50;
+				DEVELOPMENT_TEAM = R5RLEK7Y2X;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TakoLogsWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TakoLogs;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 50.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FB592862198035B2551F06D2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IconNight IconMono IconInk IconAurora IconOcean IconCurve IconNoel IconLove IconLab IconOLED IconHalloween IconNeon IconGalaxy IconEden";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CODE_SIGN_ENTITLEMENTS = TakoLogs/TakoLogs.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 50;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = R5RLEK7Y2X;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TakoLogs/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TakoLogs;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 50.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FF475BFB0821320D43EAA6A0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		162FD6E5D4B3AFEF31691E09 /* Build configuration list for PBXNativeTarget "TakoLogsWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				58CDD1D45F7DB3A867334662 /* Debug */,
+				8D36FD63B5A1BE206986234C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A7492CCDE30BE8F54F16B52E /* Build configuration list for PBXProject "TakoLogs" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5D715366157623287B73EA0 /* Debug */,
+				FF475BFB0821320D43EAA6A0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC573CC2B6EF8ABF3A944EA0 /* Build configuration list for PBXNativeTarget "TakoLogs" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FB592862198035B2551F06D2 /* Debug */,
+				07DA1DBD6029E8DFF539BC9D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DEA2B2128BD5D26112906E6D /* Build configuration list for PBXNativeTarget "TakoLogsWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DA5D49C5EA122DD90FC9459C /* Debug */,
+				93CA950769EEC8CDD3F18739 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 4DC844ABCCFC0D132D087C1C /* Project object */;
+}
