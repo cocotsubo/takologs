@@ -17,7 +17,7 @@
   var ANDROID = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22a11.5 11.5 0 0 0-9.84 0L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
   var DL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>';
   var CSS =
-    "#tl-app-banner{box-sizing:border-box;width:100%;margin:0 0 1rem;display:flex;align-items:center;gap:22px;padding:22px 26px;border-radius:24px;font-family:inherit;" +
+    "#tl-app-banner{box-sizing:border-box;width:auto;margin:0 16px 1rem;display:flex;align-items:center;gap:22px;padding:22px 26px;border-radius:24px;font-family:inherit;" +
     "background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.75);box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 12px 40px rgba(80,55,20,.14);backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);color:#3b2a14}" +
     "html.dark #tl-app-banner{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 16px 50px rgba(0,0,0,.45);color:#f3e6cf}" +
     "#tl-app-banner .tlab-ico{flex:none;width:76px;height:76px;border-radius:21px;background:linear-gradient(180deg,#dab685,#b0854f);display:grid;place-items:center;box-shadow:0 10px 26px rgba(176,133,79,.35)}" +
@@ -31,7 +31,7 @@
     "#tl-app-banner a.tlab-p{background:#c8964f;color:#fff;box-shadow:0 8px 22px rgba(200,150,79,.3)}" +
     "#tl-app-banner a.tlab-s{background:rgba(255,255,255,.35);border:1px solid rgba(255,255,255,.6);color:inherit}" +
     "html.dark #tl-app-banner a.tlab-s{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}" +
-    "@media (max-width:640px){#tl-app-banner{flex-direction:column;text-align:center;padding:20px 18px;gap:14px;width:auto;margin:0 16px 1rem}#tl-app-banner .tlab-btns{justify-content:center}#tl-app-banner .tlab-t{font-size:19px}}";
+    "@media (max-width:640px){#tl-app-banner{flex-direction:column;text-align:center;padding:20px 18px;gap:14px}#tl-app-banner .tlab-btns{justify-content:center}#tl-app-banner .tlab-t{font-size:19px}}";
   function build() {
     var s = T[lang()];
     var el = document.createElement("section");
