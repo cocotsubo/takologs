@@ -60,9 +60,14 @@
       var main = document.querySelector("main");
       var h1 = main && main.querySelector("h1");
       if (!h1) return;
+      var card = null, links = main.querySelectorAll("a[href]");
+      for (var i = 0; i < links.length; i++) {
+        if ((h1.compareDocumentPosition(links[i]) & 4) && links[i].id !== ID && !links[i].closest("#" + ID)) { card = links[i]; break; }
+      }
+      if (!card) return;
       var hero = h1;
-      while (hero.parentElement && hero.parentElement !== main && !(hero.nextElementSibling && hero.nextElementSibling.tagName === "A")) hero = hero.parentElement;
-      if (!hero.nextElementSibling || hero.parentElement === main) return;
+      while (hero.parentElement && !hero.parentElement.contains(card)) hero = hero.parentElement;
+      if (!hero.parentElement || hero === main) return;
       if (ex && ex.previousElementSibling === hero) {
         if (ex.getAttribute("data-l") !== lang()) { ex.remove(); } else return;
       } else if (ex) ex.remove();
