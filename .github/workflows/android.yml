@@ -1,4 +1,5 @@
-# Compile et teste l'app Android, puis joint les APK au run (onglet Actions → Android → Artifacts).
+# Compile et teste l'app Android, joint les APK au run (onglet Actions → Android → Artifacts)
+# et publie l'APK release sur la branche site-app : www.takologs.com/app/TakoLogs.apk le sert.
 
 name: Android
 
@@ -13,7 +14,7 @@ on:
       - android/**
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -45,3 +46,18 @@ jobs:
           path: |
             android/app/build/reports/
             android/app/build/outputs/roborazzi/
+      - name: Publier l'APK sur takologs.com (branche site-app)
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" /tmp/TakoLogs.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --depth 1 origin site-app
+          git checkout -B site-app FETCH_HEAD
+          mkdir -p app
+          cp /tmp/TakoLogs.apk app/TakoLogs.apk
+          git add app/TakoLogs.apk
+          git commit -m "APK Android (${GITHUB_SHA::7})" || exit 0
+          git push origin site-app
