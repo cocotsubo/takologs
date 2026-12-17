@@ -1,0 +1,63 @@
+# Compile et teste l'app Android, joint les APK au run (onglet Actions → Android → Artifacts)
+# et publie l'APK release sur la branche site-app : www.takologs.com/app/TakoLogs.apk le sert.
+
+name: Android
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - android/**
+      - .github/workflows/android.yml
+  pull_request:
+    paths:
+      - android/**
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests (unitaires + captures)
+        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Lint
+        run: ./gradlew --no-daemon lintDebug
+      - name: APK
+        run: ./gradlew --no-daemon assembleDebug assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takologs-android-apk
+          path: android/app/build/outputs/apk/**/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: takologs-android-rapports
+          path: |
+            android/app/build/reports/
+            android/app/build/outputs/roborazzi/
+      - name: Publier l'APK sur takologs.com (branche site-app)
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" /tmp/TakoLogs.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --depth 1 origin site-app
+          git checkout -B site-app FETCH_HEAD
+          mkdir -p app
+          cp /tmp/TakoLogs.apk app/TakoLogs.apk
+          git add app/TakoLogs.apk
+          git commit -m "APK Android (${GITHUB_SHA::7})" || exit 0
+          git push origin site-app
