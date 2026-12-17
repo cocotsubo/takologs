@@ -31,7 +31,7 @@
     "#tl-app-banner a.tlab-p{background:#c8964f;color:#fff;box-shadow:0 8px 22px rgba(200,150,79,.3)}" +
     "#tl-app-banner a.tlab-s{background:rgba(255,255,255,.35);border:1px solid rgba(255,255,255,.6);color:inherit}" +
     "html.dark #tl-app-banner a.tlab-s{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}" +
-    "@media (max-width:640px){#tl-app-banner{flex-direction:column;text-align:center;padding:20px 18px;gap:14px}#tl-app-banner .tlab-btns{justify-content:center}#tl-app-banner .tlab-t{font-size:19px}}";
+    "@media (max-width:640px){#tl-app-banner{flex-direction:column;text-align:center;padding:20px 18px;gap:14px;width:auto;margin:0 16px 1rem}#tl-app-banner .tlab-btns{justify-content:center}#tl-app-banner .tlab-t{font-size:19px}}";
   function build() {
     var s = T[lang()];
     var el = document.createElement("section");
