@@ -1,8 +1,8 @@
 (function () {
   var ID = "tl-app-banner";
   var T = {
-    fr: { k: "Nouveau · version 50.0", t: "L’app TakoLogs est disponible sur iOS et Android", b: "Ton journal, l’encyclopédie et la réduction des risques dans une vraie app, avec ta session en direct sur l’écran verrouillé.", i: "Télécharger pour iPhone", a: "Télécharger pour Android", g: "Guide d’installation" },
-    en: { k: "New · version 50.0", t: "The TakoLogs app is available on iOS and Android", b: "Your journal, the encyclopedia and harm reduction in a real app, with your live session on the lock screen.", i: "Download for iPhone", a: "Download for Android", g: "Install guide" }
+    fr: { k: "Nouveau · version 51.4", t: "L’app TakoLogs est disponible sur iOS et Android", b: "Ton journal, l’encyclopédie et la réduction des risques dans une vraie app, avec ta session en direct sur l’écran verrouillé.", i: "Télécharger pour iPhone", a: "Télécharger pour Android", g: "Guide d’installation" },
+    en: { k: "New · version 51.4", t: "The TakoLogs app is available on iOS and Android", b: "Your journal, the encyclopedia and harm reduction in a real app, with your live session on the lock screen.", i: "Download for iPhone", a: "Download for Android", g: "Install guide" }
   };
   function lang() {
     try { var l = localStorage.getItem("takologs-lang"); if (l === "fr" || l === "en") return l; } catch (e) {}

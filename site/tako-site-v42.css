@@ -1,0 +1,290 @@
+/* ==========================================================================
+   TakoLogs 42.0 — site aligné sur l'app (iOS / Android 51.x)
+   Chargé en DERNIER : il a le dernier mot sur index-*.css, tako-patch-v40.css
+   et le bloc <style id="tl-static-css"> de index.html.
+
+   1. Jetons « verre » repris de la page de téléchargement /app/
+   2. Top-bar Liquid Glass (pilule, transparente en haut de page, verre au défilement)
+   3. Dock du bas (mobile) dans le même verre
+   4. Logo « Courbe » de l'app
+   5. Corrections d'affichage (halo de recherche, molécules sous la barre…)
+   6. Pages ajoutées : Sevrage, Traitements, TakoDay, Tolérance, Rapport médecin
+   ========================================================================== */
+
+/* ---------- 1. Jetons ---------- */
+:root {
+  --tl-glass: hsl(0 0% 100% / .52);
+  --tl-glass-edge: hsl(0 0% 100% / .74);
+  --tl-glass-shadow: 0 1px 0 hsl(0 0% 100% / .65) inset, 0 12px 40px hsl(var(--accent-h, 36) 40% 30% / .14);
+  --tl-fg: hsl(var(--accent-h, 36) 35% 22%);
+  --tl-muted: hsl(var(--accent-h, 36) 22% 38%);
+  --tl-accent: hsl(var(--accent-h, 36) 46% 48%);
+  --tl-accent-strong: hsl(var(--accent-h, 36) 46% 40%);
+  --tl-on-accent: #fff;
+  --tl-good: hsl(145 45% 36%);
+  --tl-warn: hsl(28 80% 45%);
+  --tl-danger: hsl(4 70% 48%);
+  --tl-icon-top: hsl(var(--accent-h, 36) 52% 69%);
+  --tl-icon-bottom: hsl(var(--accent-h, 36) 38% 50%);
+}
+html.dark {
+  --tl-glass: hsl(var(--accent-h, 36) 22% 9% / .58);
+  --tl-glass-edge: hsl(0 0% 100% / .14);
+  --tl-glass-shadow: 0 1px 0 hsl(0 0% 100% / .10) inset, 0 16px 50px hsl(0 0% 0% / .45);
+  --tl-fg: hsl(var(--accent-h, 36) 40% 92%);
+  --tl-muted: hsl(var(--accent-h, 36) 18% 72%);
+  --tl-accent: hsl(var(--accent-h, 36) 46% 60%);
+  --tl-accent-strong: hsl(var(--accent-h, 36) 50% 68%);
+  --tl-on-accent: hsl(var(--accent-h, 36) 30% 10%);
+  --tl-good: hsl(145 45% 60%);
+  --tl-warn: hsl(32 90% 62%);
+  --tl-danger: hsl(4 85% 66%);
+}
+html.mono { --tl-icon-top: #8a8a8a; --tl-icon-bottom: #3a3a3a; --tl-accent: #333; --tl-accent-strong: #111; }
+html.mono.dark { --tl-icon-top: #d8d8d8; --tl-icon-bottom: #8c8c8c; --tl-accent: #e6e6e6; --tl-accent-strong: #fff; }
+
+/* ---------- 2. Top-bar Liquid Glass ---------- */
+html body header.sticky { z-index: 60 !important; }
+html body .app-header { padding-top: calc(env(safe-area-inset-top, 0px) + 10px) !important; }
+
+html body .liquid-nav,
+html.dark body .liquid-nav {
+  border-radius: 999px !important;
+  padding: 7px 8px 7px 12px !important;
+  min-height: 56px;
+  background: var(--tl-glass) !important;
+  background-image: none !important;
+  border: 1px solid var(--tl-glass-edge) !important;
+  box-shadow: var(--tl-glass-shadow) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+  backdrop-filter: blur(22px) saturate(170%) !important;
+  transition: background-color .35s ease, box-shadow .35s ease !important;
+  animation: none !important;
+}
+/* le reflet « ::before » d'origine laissait une bande claire sous le logo */
+html body .liquid-nav::before, html body .liquid-nav::after { display: none !important; }
+/* Au défilement (classe posée par tako-site-v42.js) : verre un peu plus dense, ombre plus marquée */
+html.tl-stuck body .liquid-nav { background: var(--tl-glass-stuck, var(--tl-glass)) !important; box-shadow: var(--tl-glass-shadow), 0 18px 40px hsl(0 0% 0% / .12) !important; }
+:root { --tl-glass-stuck: hsl(0 0% 100% / .66); }
+html.dark { --tl-glass-stuck: hsl(var(--accent-h, 36) 22% 9% / .74); }
+
+/* Boutons ronds de la barre : plus de « verre dans le verre » opaque */
+html body .liquid-nav .glass:not(#tl-x),
+html.dark body .liquid-nav .glass:not(#tl-x) {
+  background: hsl(0 0% 100% / .38) !important;
+  border: 1px solid hsl(0 0% 100% / .6) !important;
+  box-shadow: 0 1px 0 hsl(0 0% 100% / .5) inset !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  width: 40px; height: 40px;
+  display: inline-grid; place-items: center;
+  padding: 0 !important;
+}
+html.dark body .liquid-nav .glass:not(#tl-x) {
+  background: hsl(0 0% 100% / .07) !important;
+  border-color: hsl(0 0% 100% / .14) !important;
+  box-shadow: 0 1px 0 hsl(0 0% 100% / .08) inset !important;
+}
+html body .liquid-nav .glass:not(#tl-x):hover { background: hsl(0 0% 100% / .55) !important; }
+html.dark body .liquid-nav .glass:not(#tl-x):hover { background: hsl(0 0% 100% / .12) !important; }
+html body .liquid-nav a.glass { width: auto; padding: 0 12px !important; }
+@media (max-width: 639px) { html body .liquid-nav a.glass.hidden, html body .liquid-nav button.glass.hidden { display: none !important; } }
+
+/* Liens de la barre (bureau) : pilule active à la couleur d'accent, comme les onglets de /app/ */
+html body .liquid-nav nav a, html body .liquid-nav nav button { border-radius: 999px !important; }
+html body .liquid-nav nav a.active,
+html body .liquid-nav nav a[aria-current="page"] {
+  background: var(--tl-accent) !important;
+  color: var(--tl-on-accent) !important;
+  box-shadow: 0 8px 22px hsl(var(--accent-h, 36) 50% 40% / .30), 0 1px 0 hsl(0 0% 100% / .35) inset !important;
+}
+
+/* Menu « Plus » et tiroir mobile : même verre, plus dense pour rester lisible au-dessus des cartes */
+html body .liquid-nav .glass-strong:not(#tl-x), html body .nav-sheet:not(#tl-x) {
+  background: hsl(0 0% 100% / .86) !important;
+  border: 1px solid var(--tl-glass-edge) !important;
+  box-shadow: var(--tl-glass-shadow), 0 24px 60px hsl(0 0% 0% / .18) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(180%) !important;
+  backdrop-filter: blur(30px) saturate(180%) !important;
+}
+html.dark body .liquid-nav .glass-strong:not(#tl-x), html.dark body .nav-sheet:not(#tl-x) {
+  background: hsl(var(--accent-h, 36) 20% 9% / .9) !important;
+}
+
+/* ---------- 3. Dock du bas ---------- */
+html body .liquid-dock,
+html.dark body .liquid-dock {
+  border-radius: 999px !important;
+  background: var(--tl-glass) !important;
+  background-image: none !important;
+  border: 1px solid var(--tl-glass-edge) !important;
+  box-shadow: var(--tl-glass-shadow) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+  backdrop-filter: blur(22px) saturate(170%) !important;
+}
+html body .liquid-dock::before { display: none !important; }
+html body nav.fixed.bottom-0 { padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important; }
+
+/* ---------- 4. Logo « Courbe » ---------- */
+.tl-icon { display: block; flex: none; border-radius: 24%; overflow: hidden;
+  box-shadow: 0 6px 16px hsl(var(--accent-h, 36) 45% 30% / .28); }
+.tl-icon .tl-curve { fill: none; stroke: #fff; stroke-linecap: round; stroke-width: 70; }
+.tl-icon .tl-g1 { stop-color: var(--tl-icon-top); }
+.tl-icon .tl-g2 { stop-color: var(--tl-icon-bottom); }
+svg.tako-mark[data-tl-v42] { border-radius: 24%; overflow: hidden; transform: none !important; }
+svg.tako-mark[data-tl-v42] .tl-curve { stroke-dasharray: 1600; stroke-dashoffset: 1600; animation: tl-curve-draw .9s cubic-bezier(.22, 1, .36, 1) .1s forwards; }
+@keyframes tl-curve-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { svg.tako-mark[data-tl-v42] .tl-curve { animation: none; stroke-dashoffset: 0; } }
+html.tako-reduced-motion svg.tako-mark[data-tl-v42] .tl-curve { animation: none; stroke-dashoffset: 0; }
+/* écran de démarrage */
+.tako-boot-mark .tl-icon { width: 96px; height: 96px; margin: 0 auto; }
+
+/* ---------- 5. Corrections d'affichage ---------- */
+/* Les molécules du fond passaient au-dessus du coin de la barre */
+html body header.sticky ~ * [class*="mol"], html body [class*="molecule"] { z-index: 0; }
+/* Halo de la barre TakoAI : le tracé SVG ne suivait pas la pilule (trait détaché au-dessus du champ) */
+html body .search-halo-svg { display: none !important; }
+html body .search-halo > * {
+  border-radius: 999px;
+}
+html body .search-halo {
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px hsl(var(--accent-h, 36) 60% 60% / .35), 0 10px 30px hsl(var(--accent-h, 36) 55% 45% / .18);
+  transition: box-shadow .3s;
+}
+html body .search-halo:focus-within { box-shadow: 0 0 0 2px hsl(var(--accent-h, 36) 70% 62% / .7), 0 12px 34px hsl(var(--accent-h, 36) 60% 50% / .28); }
+/* Le contenu ne passe plus sous le dock du bas en fin de page (mobile) */
+@media (max-width: 1023px) { html body #root footer { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) !important; } }
+
+/* ---------- 6. Pages ajoutées ---------- */
+.tl42 { color: var(--tl-fg); max-width: 760px; margin: 0 auto; padding: 18px 16px 40px; font-size: 16px; line-height: 1.55; }
+.tl42 *, .tl42 *::before, .tl42 *::after { box-sizing: border-box; }
+.tl42 .tl-glass, .tl42-hub.tl-glass, .tl42-hub .tl-glass {
+  background: var(--tl-glass) !important;
+  border: 1px solid var(--tl-glass-edge) !important;
+  border-radius: 26px !important;
+  box-shadow: var(--tl-glass-shadow) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+  backdrop-filter: blur(22px) saturate(170%) !important;
+}
+.tl42 .tl-card { padding: 20px; margin-top: 14px; }
+.tl42 .tl-head { text-align: center; padding: 10px 0 6px; }
+.tl42 .tl-kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--tl-accent-strong); }
+.tl42 h1 { font-size: clamp(30px, 7vw, 44px); line-height: 1.08; margin: 10px 0 8px; font-weight: 700; color: var(--tl-fg) !important; }
+.tl42 h2 { font-size: 20px; margin: 0 0 6px; font-weight: 700; color: var(--tl-fg) !important; }
+.tl42 h3 { font-size: 16px; margin: 0; font-weight: 700; color: var(--tl-fg) !important; }
+.tl42 p { margin: 0 0 8px; }
+.tl42 .tl-lead { color: var(--tl-muted); max-width: 34em; margin: 0 auto; }
+.tl42 .tl-muted { color: var(--tl-muted); font-size: 14px; }
+.tl42 .tl-small { font-size: 13px; color: var(--tl-muted); }
+.tl42 .tl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tl42 .tl-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tl42 .tl-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tl42 .tl-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none;
+  padding: 11px 18px; border-radius: 999px; border: 1px solid var(--tl-glass-edge);
+  background: var(--tl-glass); color: var(--tl-fg); transition: transform .15s, filter .15s;
+}
+.tl42 .tl-btn:active { transform: scale(.97); }
+.tl42 .tl-btn.tl-primary { background: var(--tl-accent) !important; color: var(--tl-on-accent) !important; border-color: transparent; box-shadow: 0 10px 26px hsl(var(--accent-h, 36) 50% 40% / .30), 0 1px 0 hsl(0 0% 100% / .35) inset; }
+.tl42 .tl-btn.tl-danger { color: var(--tl-danger); }
+.tl42 .tl-btn.tl-block { width: 100%; }
+.tl42 .tl-btn.tl-sm { padding: 7px 12px; font-size: 13px; }
+.tl42 .tl-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: hsl(var(--accent-h, 36) 50% 55% / .18); color: var(--tl-accent-strong); }
+.tl42 .tl-tabs { display: inline-flex; flex-wrap: wrap; padding: 4px; gap: 4px; border-radius: 999px; }
+.tl42 .tl-tab { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: transparent; color: var(--tl-muted); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.tl42 .tl-tab[aria-selected="true"] { background: var(--tl-accent); color: var(--tl-on-accent); }
+.tl42 label { display: block; font-size: 13px; font-weight: 600; color: var(--tl-muted); margin: 10px 0 4px; }
+.tl42 input[type="text"], .tl42 input[type="number"], .tl42 input[type="time"], .tl42 input[type="date"], .tl42 select, .tl42 textarea {
+  width: 100%; font: inherit; font-size: 16px; color: var(--tl-fg); padding: 11px 14px; border-radius: 16px;
+  border: 1px solid var(--tl-glass-edge); background: hsl(0 0% 100% / .45); outline: none;
+}
+html.dark .tl42 input, html.dark .tl42 select, html.dark .tl42 textarea { background: hsl(0 0% 100% / .06); color-scheme: dark; }
+.tl42 input:focus, .tl42 select:focus, .tl42 textarea:focus { border-color: var(--tl-accent); box-shadow: 0 0 0 3px hsl(var(--accent-h, 36) 60% 55% / .25); }
+.tl42 input[type="range"] { width: 100%; accent-color: var(--tl-accent); }
+.tl42 .tl-check { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--tl-fg); margin-top: 12px; }
+.tl42 .tl-check input { width: 20px; height: 20px; accent-color: var(--tl-accent); }
+.tl42 .tl-banner { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 20px; margin-top: 14px; font-size: 14px; }
+.tl42 .tl-banner b { display: block; margin-bottom: 2px; }
+.tl42 .tl-banner.tl-caution { background: hsl(32 90% 55% / .14); border: 1px solid hsl(32 90% 55% / .35); }
+.tl42 .tl-banner.tl-danger { background: hsl(4 80% 55% / .12); border: 1px solid hsl(4 80% 55% / .35); }
+.tl42 .tl-banner .tl-bico { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; background: hsl(32 90% 55% / .2); color: var(--tl-warn); }
+.tl42 .tl-big { font-size: 44px; line-height: 1; font-weight: 700; color: var(--tl-accent-strong); }
+.tl42 .tl-bar { height: 10px; border-radius: 999px; background: hsl(var(--accent-h, 36) 30% 50% / .18); overflow: hidden; }
+.tl42 .tl-bar > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--tl-icon-top), var(--tl-accent)); }
+.tl42 .tl-list { list-style: none; padding: 0; margin: 0; }
+.tl42 .tl-list li { padding: 10px 0; border-bottom: 1px solid hsl(var(--accent-h, 36) 30% 50% / .16); }
+.tl42 .tl-list li:last-child { border-bottom: 0; }
+.tl42 .tl-stat { padding: 14px; border-radius: 20px; text-align: center; }
+.tl42 .tl-stat b { display: block; font-size: 28px; line-height: 1.1; color: var(--tl-accent-strong); }
+.tl42 .tl-stat span { font-size: 12px; color: var(--tl-muted); }
+.tl42 .tl-empty { text-align: center; padding: 26px 16px; color: var(--tl-muted); }
+.tl42 .tl-empty .tl-ei { font-size: 34px; margin-bottom: 6px; }
+.tl42 .tl-tel { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; text-decoration: none; color: var(--tl-fg); border-bottom: 1px solid hsl(var(--accent-h, 36) 30% 50% / .16); font-weight: 600; }
+.tl42 .tl-tel span { font-variant-numeric: tabular-nums; color: var(--tl-accent-strong); }
+.tl42 .tl-spark { width: 100%; height: 90px; display: block; margin-top: 8px; }
+.tl42 .tl-ring { width: 64px; height: 64px; flex: none; }
+.tl42 .tl-ring circle { fill: none; stroke-width: 7; }
+.tl42 .tl-ring .tl-ring-bg { stroke: hsl(var(--accent-h, 36) 30% 50% / .18); }
+.tl42 .tl-ring .tl-ring-fg { stroke: var(--tl-accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.tl42 .tl-ring text { font-size: 15px; font-weight: 700; fill: var(--tl-fg); text-anchor: middle; dominant-baseline: central; }
+.tl42 .tl-story {
+  position: relative; overflow: hidden; border-radius: 30px; padding: 26px 22px; color: #fff; min-height: 360px;
+  background: radial-gradient(60% 50% at 20% 10%, hsl(var(--accent-h, 36) 60% 62% / .9), transparent 70%),
+              radial-gradient(60% 60% at 90% 90%, hsl(calc(var(--accent-h, 36) - 25) 55% 45% / .9), transparent 70%),
+              hsl(var(--accent-h, 36) 30% 14%);
+  box-shadow: 0 20px 50px hsl(0 0% 0% / .3);
+}
+.tl42 .tl-story h2, .tl42 .tl-story h3 { color: #fff !important; }
+.tl42 .tl-story .tl-sbig { font-size: 64px; font-weight: 700; line-height: 1; }
+.tl42 .tl-story .tl-sgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.tl42 .tl-story .tl-sgrid div { background: hsl(0 0% 100% / .12); border: 1px solid hsl(0 0% 100% / .2); border-radius: 18px; padding: 12px; }
+.tl42 .tl-story .tl-sgrid b { display: block; font-size: 24px; }
+.tl42 .tl-story .tl-sgrid span { font-size: 12px; opacity: .85; }
+.tl42 .tl-story .tl-sfoot { display: flex; align-items: center; gap: 8px; margin-top: 18px; font-weight: 700; }
+.tl42 table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tl42 th, .tl42 td { text-align: left; padding: 8px 6px; border-bottom: 1px solid hsl(var(--accent-h, 36) 30% 50% / .18); vertical-align: top; }
+.tl42 th { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--tl-muted); }
+.tl42 .tl-back { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--tl-accent-strong); text-decoration: none; }
+.tl42 .tl-form[hidden] { display: none; }
+.tl42 .tl-dose-done { color: var(--tl-good); font-weight: 700; }
+.tl42 .tl-dose-late { color: var(--tl-warn); font-weight: 700; }
+
+/* Hub d'accueil « Les outils de l'app » */
+.tl42-hub { box-sizing: border-box; margin: 0 16px 1rem; padding: 20px; color: var(--tl-fg); border-radius: 26px !important; }
+.tl42-hub * { box-sizing: border-box; }
+.tl42-hub .tl-hub-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.tl42-hub .tl-hub-k { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--tl-accent-strong); }
+.tl42-hub h2 { margin: 4px 0 0; font-size: 22px; line-height: 1.2; font-weight: 700; color: var(--tl-fg) !important; }
+.tl42-hub .tl-hub-more { font-size: 13px; font-weight: 600; color: var(--tl-accent-strong); text-decoration: none; white-space: nowrap; }
+.tl42-hub .tl-hub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tl42-hub a.tl-hub-item {
+  display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 20px; text-decoration: none; color: var(--tl-fg);
+  background: hsl(0 0% 100% / .35); border: 1px solid hsl(0 0% 100% / .55); transition: transform .15s, background .2s;
+}
+html.dark .tl42-hub a.tl-hub-item { background: hsl(0 0% 100% / .05); border-color: hsl(0 0% 100% / .12); }
+.tl42-hub a.tl-hub-item:hover { transform: translateY(-2px); }
+.tl42-hub .tl-hub-ico { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(180deg, var(--tl-icon-top), var(--tl-icon-bottom)); color: #fff; }
+.tl42-hub .tl-hub-ico svg { width: 20px; height: 20px; }
+.tl42-hub b { font-size: 15px; }
+.tl42-hub span.tl-hub-d { font-size: 12.5px; line-height: 1.4; color: var(--tl-muted); }
+@media (min-width: 1024px) { .tl42-hub { margin-left: auto; margin-right: auto; max-width: 80rem; } }
+
+/* Liens ajoutés au menu « Plus » / tiroir */
+[data-tl42-menu] svg.tl-mi { width: 16px; height: 16px; flex: none; }
+
+/* Page masquée par une page ajoutée */
+[data-tl42-hidden] { display: none !important; }
+
+/* Impression du rapport médecin */
+@media print {
+  html, body { background: #fff !important; }
+  body * { visibility: hidden !important; }
+  #tl42-page, #tl42-page * { visibility: visible !important; }
+  #tl42-page { position: absolute; inset: 0 auto auto 0; width: 100%; color: #111 !important; }
+  #tl42-page .tl-noprint { display: none !important; }
+  #tl42-page .tl-glass { background: #fff !important; box-shadow: none !important; border: 1px solid #ccc !important; }
+  #tl42-page h1, #tl42-page h2, #tl42-page h3, #tl42-page td, #tl42-page th, #tl42-page p { color: #111 !important; }
+}
+.tl42 .tl-kicker svg { width: 16px; height: 16px; flex: none; }

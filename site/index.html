@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <title>TakoLogs — Savoir, réduction des risques & journal</title>
+    <meta
+      name="description"
+      content="TakoLogs : encyclopédie de substances, comparateur, réduction des risques et journal d'expériences."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=42.0" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=42.0" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=42.0" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=42.0" />
+    <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=42.0" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="TakoLogs" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#14100c" />
+    <meta property="og:image" content="/medias/og-takologs.jpg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&family=Poppins:wght@400;500;600;700&display=swap"
+    />
+    <script>
+      (function () {
+        try {
+          var h = localStorage.getItem("takologs-accent-hue") || "36";
+          var n = parseInt(h, 10);
+          if (!isFinite(n)) n = 36;
+          var r = document.documentElement;
+          var mono = n < 0;
+          r.classList.toggle("mono", mono);
+          if (mono) {
+            r.style.setProperty("--accent-h", "0");
+            r.style.setProperty("--clay-s", "0%");
+          } else {
+            n = ((n % 360) + 360) % 360;
+            r.style.setProperty("--accent-h", String(n));
+          }
+          var t = localStorage.getItem("takologs-theme") || "auto";
+          var hr = new Date().getHours();
+          var dark = t === "dark" || (t !== "light" && (hr >= 19 || hr < 7));
+          r.classList.toggle("dark", dark);
+          if (localStorage.getItem("takologs-hide-mols") === "1") r.classList.add("tako-hide-mols");
+        } catch (e) {}
+      })();
+    </script>
+    <!-- v41 : le blog vit sur www.takohelp.com (sous-domaine blog abandonne).
+         Le routeur de l'application est en #/ ; ce pont fait suivre /blog,
+         /blog/<slug> — et tout chemin de route sans extension — vers
+         l'equivalent #/..., sans rechargement de page. -->
+    <script>
+      (function () {
+        try {
+          if (location.hash) return;
+          var p = location.pathname || "/";
+          if (p === "/" || p.indexOf(".") >= 0) return;
+          if (/^\/(cms-admin|cms-api|beta|assets|medias)/.test(p)) return;
+          var target = "/#" + p;
+          if (window.history && history.replaceState) history.replaceState(null, "", target);
+          else location.replace(target);
+        } catch (e) {}
+      })();
+    </script>
+    <script id="tl-route-fix">
+      /* v41.20 : l'adresse #/substance/ (sans identifiant) ne correspond a
+         aucune route de l'application : elle tombait sur la page « Not Found »
+         du routeur, en anglais, sans issue. On la renvoie vers la liste des
+         substances (meme traitement que account/wiki/cloud, deja rediriges). */
+      (function () {
+        try {
+          if (/^#\/substance\/?$/.test(location.hash || "")) {
+            var cible = location.pathname + "#/substances";
+            if (window.history && history.replaceState) history.replaceState(null, "", cible);
+            else location.replace(cible);
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script id="tl-prefs-guard">
+      /* v41.7 : la teinte choisie (accent) revenait au defaut « Sable » apres
+         chaque rechargement. Le reglage est synchronise : une pierre tombale
+         cote serveur (cle absente sur un appareil) ou une valeur serveur plus
+         recente l'effacait, et l'application reecrit alors 36 (Sable) au
+         demarrage, ce qui rend le retour definitif.
+         On garde ici une copie LOCALE de secours, mise a jour a chaque
+         ecriture et restauree au demarrage si la cle a disparu. Aucune
+         synchronisation n'est modifiee : c'est un filet de securite local. */
+      (function () {
+        var KEYS = ["takologs-accent-hue", "takologs-theme", "takologs-set-hue", "takologs-set-theme"];
+        var MIRROR = "takologs-local-prefs";
+        function readMirror() {
+          try { return JSON.parse(localStorage.getItem(MIRROR) || "{}") || {}; } catch (e) { return {}; }
+        }
+        function saveMirror(m) { try { localStorage.setItem(MIRROR, JSON.stringify(m)); } catch (e) {} }
+        try {
+          var mirror = readMirror();
+          for (var i = 0; i < KEYS.length; i++) {
+            var k = KEYS[i], cur = localStorage.getItem(k);
+            if (cur === null) { if (mirror[k] != null) localStorage.setItem(k, mirror[k]); }
+            else { mirror[k] = cur; }
+          }
+          saveMirror(mirror);
+        } catch (e) {}
+        try {
+          var orig = localStorage.setItem.bind(localStorage);
+          localStorage.setItem = function (k, v) {
+            var r = orig(k, v);
+            try {
+              if (KEYS.indexOf(k) >= 0) { var m = readMirror(); m[k] = v; saveMirror(m); }
+            } catch (e) {}
+            return r;
+          };
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/tako-app-3741.js?v=1"></script>
+    <!-- v32.8 : + blog CMS (takohelp /cms-api) + sessions partagées (Bearer comptes).
+         v32.6 (base posée en v32.5) : API comptes ABSOLUE (module takologs-accounts.js,
+         D1 de la beta via takohelp.com/beta/) — définie avant le module pour sa lecture
+         au démarrage. -->
+    <script>
+      window.TAKO_ACCOUNTS_BASE = location.origin + "/beta/";   /* v41.21 : suit le domaine (takohelp.com ou takologs.com) */
+    </script>
+    <script defer src="/assets/takologs-accounts.js?v=37.4.5"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-B0Z9INg1.js">
+    <link rel="modulepreload" crossorigin href="/assets/durable-store-DvVnYWdL.js">
+    <link rel="modulepreload" crossorigin href="/assets/start-stub-DXV_kMvj.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-QMGsprs3.css?v=37.4.1">
+  <style>.tako-boot-ring{display:none!important}.tako-boot-logo{animation:takoBootPulse 1.6s ease-in-out infinite}@keyframes takoBootPulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.06);opacity:1}}</style><style id="tl-static-css">
+/* Voile clair (fond/flou uniquement, aucune couleur imposee) */
+html:not(.dark) [class*="glass"]:not([class*="liquid-nav"]):not([class*="nav"]):not([class*="dock"]),html:not(.dark) [class*="card"]:not([class*="liquid-nav"]),html:not(.dark) [class*="panel"]:not([class*="liquid-nav"]),html:not(.dark) [class*="modal"]:not([class*="liquid-nav"]),html:not(.dark) [class*="sheet"]:not([class*="liquid-nav"]),html:not(.dark) [class*="popover"],html:not(.dark) [class*="toast-host"],html:not(.dark) [class*="rounded-2xl"]:not([class*="liquid-nav"]),html:not(.dark) [class*="rounded-3xl"]:not([class*="liquid-nav"]),html:not(.dark) [class*="rounded-xl"]:not([class*="liquid-nav"]),html:not(.dark) [class*="rounded-lg"]:not([class*="liquid-nav"]){background:rgba(255,255,255,.72)!important;backdrop-filter:blur(18px) saturate(165%)!important;-webkit-backdrop-filter:blur(18px) saturate(165%)!important;box-shadow:0 10px 30px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.9)!important;}
+/* Police Josefin partout + flou du verre (toujours sans couleur) */
+html body :not(code):not(pre):not(kbd):not(samp):not(.font-mono){font-family:'Josefin Sans','Avenir Next','Avenir',system-ui,sans-serif!important;}
+html body ::placeholder{font-family:'Josefin Sans','Avenir Next',Avenir,sans-serif;}
+html body [class*="glass"]{backdrop-filter:blur(18px) saturate(165%)!important;-webkit-backdrop-filter:blur(18px) saturate(165%)!important;}
+</style>
+</head>
+  <body>
+    <div id="tako-boot" class="tako-boot" role="status" aria-label="TakoLogs">
+      <div class="tako-boot-mark">
+        <svg class="tl-icon" width="96" height="96" style="border-radius:24%;margin:0 auto;display:block" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><defs><linearGradient id="tlbootg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="tl-g1" stop-color="#dab685"/><stop offset="1" class="tl-g2" stop-color="#b0854f"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#tlbootg)"/><path class="tl-curve" fill="none" stroke="#fff" stroke-width="70" stroke-linecap="round" d="M182 657C240 652 282 566 332 462C384 356 420 300 474 300C546 302 592 372 642 452C702 548 762 626 843 648"/></svg>
+      </div>
+      <p>Tako<span>Logs</span></p>
+    </div>
+    <div id="root"></div>
+    <script>
+      (function () {
+        var el = document.getElementById("tako-boot");
+        if (!el) return;
+        var hidden = false;
+        function hide() {
+          if (hidden || !el) return;
+          hidden = true;
+          el.classList.add("tako-boot-out");
+          setTimeout(function () { el && el.remove(); }, 480);
+        }
+        var started = Date.now();
+        var iv = setInterval(function () {
+          var root = document.getElementById("root");
+          var ready = root && root.childNodes.length;
+          var waited = Date.now() - started > 300;
+          if ((ready && waited) || Date.now() - started > 4500) {
+            clearInterval(iv);
+            hide();
+          }
+        }, 80);
+      })();
+    </script>
+  <script defer src="/assets/tako-ui-3741.js?v=17"></script><script id="tl-lock-min">
+(function(){try{var o=localStorage.setItem.bind(localStorage);function st(v){try{var j=JSON.parse(v),ex=(j&&j.experiences)||[],n=0,mx="";for(var i=0;i<ex.length;i++){var ing=ex[i].ingestions||[];for(var k=0;k<ing.length;k++){n++;var t=String(ing[k].ingestionTime||"");if(t>mx)mx=t;}}return{n:n,mx:mx,ok:true};}catch(e){return{ok:false};}}localStorage.setItem=function(k,v){try{if(k&&k.indexOf("takologs-ftp-journal")===0&&typeof v==="string"){var c=localStorage.getItem(k);if(c){var a=st(c),b=st(v);if(a.ok&&b.ok&&(b.n<a.n||(b.mx&&a.mx&&b.mx<a.mx&&b.n<=a.n)))return;}}}catch(e){}return o(k,v);};}catch(e){}})();
+</script>
+<script id="tl-dedup-min">
+/* Dedoublonnage "Session en cours" : s'il y en a plusieurs, on garde la carte
+   la PLUS RECENTE et on masque les autres (avant, on gardait la premiere du
+   DOM, qui pouvait etre l'ancienne). Plusieurs passes bornees apres chaque
+   changement de route : un rendu tardif laissait parfois deux cartes. */
+(function () {
+  var LABEL = "session en cours";
+  function block(el) { var n = el, d = 0; while (n && d < 5) { if (n.className && /rounded-|glass/.test(String(n.className))) return n; n = n.parentElement; d++; } return el.parentElement || el; }
+  function sessionId(card) {
+    try {
+      var a = card.closest ? card.closest('a[href*="/logs/"]') : null;
+      if (!a) return null;
+      var m = /\/logs\/([^/?#]+)/.exec(a.getAttribute("href") || "");
+      return m ? decodeURIComponent(m[1]) : null;
+    } catch (e) { return null; }
+  }
+  function sessionDates() {
+    var map = {};
+    try {
+      var raw = localStorage.getItem("takologs-ftp-journal");
+      var j = raw ? JSON.parse(raw) : null;
+      var ex = (j && j.experiences) || [];
+      for (var i = 0; i < ex.length; i++) {
+        var e = ex[i];
+        if (!e || !e.id) continue;
+        map[String(e.id)] = Date.parse(e.experienceDate || "") || 0;
+      }
+    } catch (e) {}
+    return map;
+  }
+  function dedupe() {
+    try {
+      var all = document.querySelectorAll("h1,h2,h3,h4,div,span,p");
+      var found = [];
+      for (var i = 0; i < all.length; i++) {
+        var el = all[i];
+        if (el.childElementCount > 1) continue;
+        if ((el.textContent || "").trim().toLowerCase() !== LABEL) continue;
+        var r = el.getBoundingClientRect();
+        if (r.width < 40 || r.height < 8) continue;
+        var c = block(el);
+        if (found.indexOf(c) < 0) found.push(c);
+      }
+      if (found.length < 2) return;
+      /* la date de session vient du lien de la carte (a href="#/logs/<id>") */
+      var dates = sessionDates();
+      var keep = 0, best = -1;
+      for (var k = 0; k < found.length; k++) {
+        var id = sessionId(found[k]);
+        var t = (id && dates[id]) ? dates[id] : 0;
+        if (t > best) { best = t; keep = k; }
+      }
+      for (var m = 0; m < found.length; m++) {
+        try {
+          if (m === keep) { found[m].style.removeProperty("display"); found[m].removeAttribute("data-tl-dupe"); }
+          else { found[m].style.display = "none"; found[m].setAttribute("data-tl-dupe", "1"); }
+        } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  function schedule() { [400, 1200, 2500, 5000].forEach(function (ms) { setTimeout(dedupe, ms); }); }
+  try { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", schedule); else schedule(); } catch (e) {}
+  try { window.addEventListener("hashchange", schedule); } catch (e) {}
+})();
+</script>
+<script id="tl-changelog">
+/* Journal des versions + numero de version : contenu reel des correctifs deposes. Une passe, aucun observateur. */
+(function () {
+  var VERSIONS = [
+    ["42.0", "Site aligne sur l'app 51.x : logo Courbe partout, top-bar et dock en Liquid Glass, pages Sevrage, Traitements, TakoDay, Tolerance et Rapport medecin, bloc Les outils de l'app sur l'accueil, halo TakoAI et carte Mises a jour corriges."],
+    ["41.22", "www.takologs.com actif : tous les points d'API servis sur le nouveau domaine, sans redirection visible."],
+    ["41.21", "Migration vers takologs.com : code independant du domaine."],
+    ["41.20", "#/substance/ sans identifiant renvoie vers la liste des substances."],
+    ["41.19", "Accueil : le bloc Psychotrope du moment met en avant le dernier article du CMS."],
+    ["41.12", "Blog : les articles du CMS s'ouvrent sur une page dediee, rendue comme les articles integres (41.12 a 41.18)."],
+    ["41.11", "Page Mises a jour complete : les versions 41.x y figurent et le numero affiche en pied de page suit la derniere version."],
+    ["41.10", "Teinte et theme desormais locaux a l'appareil : la synchronisation ne peut plus les ecraser (le defaut « Sable » ne revient plus au rechargement)."],
+    ["41.9", "Bloc Mises a jour : la liste des versions n'est plus injectee dans l'en-tete de la carte (carte deformee, contenu hors bordure) — liste posee apres la carte, style dedie."],
+    ["41.8", "Section Logs : boutons « Partager la session » / « Rejoindre une session » decolles des bords (16 px), paire centree, fond adapte aux themes clair et sombre."],
+    ["41.7", "Teinte : copie locale de secours des preferences et protection contre l'effacement par la synchronisation."],
+    ["41.6", "Accueil : la liste des prises n'apparait plus deux fois dans « Session en cours » (bloc injecte en doublon)."],
+    ["41.5", "Accueil : en cas de doublon « Session en cours », la session la plus recente est conservee."],
+    ["41.4", "Mode clair : le bouton « Ajouter a la session » de la fenetre d'ajout n'est plus blanc sur blanc."],
+    ["41.3", "Compte connecte : fin de la boucle de rechargement au demarrage (page bloquee au chargement)."],
+    ["41.2", "Profil : les commutateurs ne sortent plus de leur rail en position active."],
+    ["41.1", "Blog : sous-domaine blog.takohelp.com abandonne ; https://www.takohelp.com/blog ouvre le blog ; articles du CMS sans badge « CMS » (memes cartes que les articles integres)."],
+    ["41.0", "Mode clair lisible (texte blanc sur fond clair), debordement horizontal du Profil, erreur console 405 admin-api.php, code source PHP servi publiquement."],
+    ["40.0", "Journal protege contre l'ecrasement (verrou), theme qui se change immediatement et ne revient plus au defaut, fin du scintillement des boutons, police Josefin sur tout le site, notification lisibles sur fond sombre, correction du decalage horaire (2 h) a l'enregistrement, export reimportable."],
+    ["39.2", "Courbe bornee par l'heure de fin (champ endTime), bloc Accueil base sur les 3 dernieres prises du jour."],
+    ["38.5", "Voile clair des blocs, titres lisibles (blancs hors blocs, fonces dans les blocs), nav-bar sombre en mode sombre, correction du melange clair/sombre."],
+    ["37.4", "Fusion du journal a la connexion : une copie plus pauvre n'ecrase plus la locale (plus de 'aucune session'), doublons de sessions supprimes."]
+  ];
+  function apply() {
+    try {
+      /* v41.9 : la liste etait ajoutee DANS le bloc trouve (souvent la rangee
+         d'en-tete flex de la carte « Mises a jour ») : la carte se deformait et
+         son contenu pouvait sortir de sa bordure. On remonte jusqu'a la carte
+         elle-meme et on pose la liste APRES, dans son propre bloc stylise. */
+      if (document.querySelector('[data-tl-vers]')) return;
+      var blocks = document.querySelectorAll('div,section,article');
+      var cible = null;
+      for (var i = 0; i < blocks.length; i++) {
+        var t = (blocks[i].textContent || '').trim();
+        if (/mises?\s*[aà]\s*jour/i.test(t) && t.length < 400) { cible = blocks[i]; break; }
+      }
+      if (!cible) return;
+      var card = cible, d = 0;
+      while (card && d < 6) {
+        var cn = String(card.className || '');
+        if (card.tagName === 'A' || /card-hover|glass-strong|rounded-2xl|rounded-3xl/.test(cn)) break;
+        card = card.parentElement; d++;
+      }
+      if (!card || !card.parentNode) card = cible;
+      var host = card.parentNode || document.body;
+      var ul = document.createElement('div');
+      ul.className = 'tl-vers-list';
+      ul.setAttribute('data-tl-vers', '1');
+      for (var k = 0; k < VERSIONS.length; k++) {
+        var li = document.createElement('div');
+        li.className = 'tl-vers-item';
+        var b = document.createElement('b');
+        b.textContent = 'TakoLogs ' + VERSIONS[k][0];
+        li.appendChild(b);
+        li.appendChild(document.createTextNode(' — ' + VERSIONS[k][1]));
+        ul.appendChild(li);
+      }
+      host.insertBefore(ul, card.nextSibling);
+    } catch (e) {}
+  }
+  function footer() {
+    try {
+      var els = document.querySelectorAll('footer,div,span,p');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (el.childElementCount > 2) continue;
+        var t = (el.textContent || '').trim();
+        if (/^Tako ?Logs v?[0-9.]+$/i.test(t)) { el.textContent = 'Tako Logs v42.0'; break; }
+      }
+    } catch (e) {}
+  }
+  [1500, 3500, 7000].forEach(function (ms) { setTimeout(function () { apply(); footer(); }, ms); });
+  try { window.addEventListener('hashchange', function () { setTimeout(function () { apply(); footer(); }, 1000); }); } catch (e) {}
+})();
+</script>
+<!-- MOD MADE BY L'OMBRE — patch v40 -->
+<link rel="stylesheet" href="/assets/tako-patch-v40.css?v=56">
+<script defer src="/assets/tako-patch-v40.js?v=46"></script>
+<script id="tl-single-fab">
+/* Un seul bouton "+" + purge du cache de l'ancienne PWA. Aucune observation continue. */
+(function () {
+  function dedupeFab() {
+    try {
+      var fabs = document.querySelectorAll('.tako-fab');
+      for (var i = 1; i < fabs.length; i++) { fabs[i].style.setProperty('display', 'none', 'important'); fabs[i].setAttribute('data-tl-hidden', '1'); }
+    } catch (e) {}
+  }
+  function purgeShell() {
+    try {
+      var V = 'r70';
+      if (localStorage.getItem('tl-shell-v70') === V) return;
+      localStorage.setItem('tl-shell-v70', V);
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { try { r.unregister(); } catch (e) {} }); }).catch(function () {});
+      }
+      if (window.caches && caches.keys) { caches.keys().then(function (ks) { ks.forEach(function (k) { try { caches.delete(k); } catch (e) {} }); }).catch(function () {}); }
+    } catch (e) {}
+  }
+  [1200, 3000, 6000].forEach(function (ms) { setTimeout(dedupeFab, ms); });
+  try { window.addEventListener('hashchange', function () { setTimeout(dedupeFab, 1000); }); } catch (e) {}
+  purgeShell();
+})();
+</script>
+<link rel="stylesheet" href="/assets/tako-site-v42.css?v=1">
+<script defer src="/assets/tako-site-v42.js?v=1"></script>
+</body>
+</html>
