@@ -623,11 +623,134 @@
     } catch (e) {}
   }
 
+  /* ---------- fiche substance : en-tête compact et visuel (fini les gros titres) ---------- */
+  function substanceHero() {
+    var th = document.querySelector("section.theater");
+    if (!th) return;
+    if (!th.classList.contains("tl-hero")) th.classList.add("tl-hero");
+    var acts = th.querySelectorAll(".theater-act");
+    var fr = lang() === "fr";
+    var LABELS = fr
+      ? ["🧪 Molécule", "💊 Dose courante", "⏱️ Durée", "🩺 Score de risque", "📈 Courbe des effets"]
+      : ["🧪 Molecule", "💊 Common dose", "⏱️ Duration", "🩺 Risk score", "📈 Effect curve"];
+    for (var i = 0; i < acts.length; i++) {
+      var a = acts[i];
+      var kind = a.classList.contains("theater-curve") ? 4 : a.querySelector(".theater-band") ? 2 : Math.min(i, 3);
+      var lab = LABELS[kind];
+      if (a.getAttribute("data-tl-label") !== lab) a.setAttribute("data-tl-label", lab);
+      a.setAttribute("data-tl-kind", String(kind));
+      if (kind === 3) {
+        var t = a.querySelector(".theater-act-t");
+        var v = t ? parseFloat(String(t.textContent).replace(",", ".")) : NaN;
+        if (!isNaN(v)) { v = Math.max(0, Math.min(100, v)); var vs = String(Math.round(v)); if (a.getAttribute("data-tl-risk") !== vs) { a.setAttribute("data-tl-risk", vs); a.style.setProperty("--tl-v", vs); } }
+      }
+    }
+  }
+
+  /* ---------- journal : même journal que l'app iOS (journal-api.php) ---------- */
+  var SYNC_META = "takologs-appsync";
+  var syncing = false, lastSyncAt = 0, lastSyncTok = "";
+  function authTok() { var a = load("takologs-v32-auth", null); return a && a.token ? String(a.token) : ""; }
+  function journalKey() {
+    var key = "takologs-ftp-journal";
+    try { var s = localStorage.getItem("takologs-ftp-session"); var id = s ? JSON.parse(s).id : null; if (id) key = key + ":" + id; } catch (e) {}
+    return key;
+  }
+  function stamp(x) { var t = Date.parse((x && (x.modifiedAt || x.lastTakenDate)) || ""); return isNaN(t) ? 0 : t; }
+  function mergeJournal(local, remote, deleted) {
+    var del = {}; (deleted || []).concat(remote.deleted || []).forEach(function (d) { del[String(d)] = 1; });
+    var out = {}, k;
+    for (k in remote) if (Object.prototype.hasOwnProperty.call(remote, k)) out[k] = remote[k];
+    for (k in local) if (Object.prototype.hasOwnProperty.call(local, k)) out[k] = local[k];
+    var map = {}, order = [];
+    function put(e, fromRemote) {
+      if (!e || typeof e !== "object") return;
+      var id = String(e.id != null ? e.id : "");
+      if (!id || del[id]) return;
+      if (!map[id]) { map[id] = e; order.push(id); return; }
+      var prev = map[id], win = fromRemote && stamp(e) > stamp(prev) ? e : prev, lose = win === e ? prev : e;
+      var ings = (win.ingestions || []).slice(), seen = {};
+      ings.forEach(function (g) { if (g && g.id != null) seen[String(g.id)] = 1; });
+      (lose.ingestions || []).forEach(function (g) { if (g && g.id != null && !seen[String(g.id)]) { ings.push(g); seen[String(g.id)] = 1; } });
+      var m = {}; for (var p in win) if (Object.prototype.hasOwnProperty.call(win, p)) m[p] = win[p];
+      m.ingestions = ings; map[id] = m;
+    }
+    (local.experiences || []).forEach(function (e) { put(e, false); });
+    (remote.experiences || []).forEach(function (e) { put(e, true); });
+    out.experiences = order.map(function (id) { return map[id]; });
+    var tol = {}, tOrder = [];
+    (local.tolerance || []).concat(remote.tolerance || []).forEach(function (t) {
+      if (!t || !t.substanceName) return;
+      var n = String(t.substanceName).toLowerCase();
+      if (!tol[n]) { tol[n] = t; tOrder.push(n); } else if (stamp(t) > stamp(tol[n])) tol[n] = t;
+    });
+    out.tolerance = tOrder.map(function (n) { return tol[n]; });
+    var dl = {}; (remote.deleted || []).concat(local.deleted || [], deleted || []).forEach(function (d) { if (d != null) dl[String(d)] = 1; });
+    out.deleted = Object.keys(dl).slice(-2000);
+    return out;
+  }
+  function expIds(j) { return (j && j.experiences || []).map(function (e) { return e && e.id != null ? String(e.id) : ""; }).filter(Boolean); }
+  function ingCount(j) { var n = 0; (j && j.experiences || []).forEach(function (e) { n += (e && e.ingestions || []).length; }); return n; }
+  function appSync(force) {
+    var tok = authTok();
+    if (!tok || syncing || !window.fetch) return;
+    var now = Date.now();
+    if (!force && tok === lastSyncTok && now - lastSyncAt < 180000) return;
+    syncing = true; lastSyncAt = now; lastSyncTok = tok;
+    var hdr = { "Authorization": "Bearer " + tok };
+    fetch("/journal-api.php", { headers: hdr, cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (res) {
+      if (!res || res.ok === false) return;
+      var remote = res.journal && typeof res.journal === "object" ? res.journal : {};
+      var key = journalKey(), raw = null;
+      try { raw = localStorage.getItem(key) || localStorage.getItem("takologs-ftp-journal"); } catch (e) {}
+      var local = {}; try { local = raw ? JSON.parse(raw) || {} : {}; } catch (e) { local = {}; }
+      var meta = load(SYNC_META, {}) || {};
+      var mine = meta[tok.slice(0, 12)] || null;
+      var curIds = {}; expIds(local).forEach(function (id) { curIds[id] = 1; });
+      var removed = mine && mine.ids ? mine.ids.filter(function (id) { return !curIds[id]; }) : [];
+      var merged = mergeJournal(local, remote, removed);
+      var before = JSON.stringify(local.experiences || []), after = JSON.stringify(merged.experiences);
+      var gained = merged.experiences.length > (local.experiences || []).length || ingCount(merged) > ingCount(local);
+      if (before !== after) {
+        try {
+          if (raw && !localStorage.getItem("takologs-journal-backup-" + ymd(new Date()))) localStorage.setItem("takologs-journal-backup-" + ymd(new Date()), raw);
+        } catch (e) {}
+        var keep = {}; for (var p in local) if (Object.prototype.hasOwnProperty.call(local, p)) keep[p] = local[p];
+        keep.experiences = merged.experiences; keep.tolerance = merged.tolerance;
+        try { localStorage.setItem(key, JSON.stringify(keep)); if (key !== "takologs-ftp-journal" && localStorage.getItem("takologs-ftp-journal")) localStorage.setItem("takologs-ftp-journal", JSON.stringify(keep)); } catch (e) {}
+      }
+      meta[tok.slice(0, 12)] = { ids: expIds(merged), at: now }; save(SYNC_META, meta);
+      var remoteSame = JSON.stringify(remote.experiences || []) === after && JSON.stringify(remote.tolerance || []) === JSON.stringify(merged.tolerance);
+      var post = remoteSame ? Promise.resolve() : fetch("/journal-api.php", {
+        method: "POST", headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ token: tok, journal: merged, updatedAt: Math.floor(now / 1000) })
+      }).catch(function () {});
+      return post.then(function () {
+        if (gained) {
+          var last = 0; try { last = +sessionStorage.getItem("tl-appsync-reload") || 0; } catch (e) {}
+          if (now - last > 120000) {
+            try { sessionStorage.setItem("tl-appsync-reload", String(now)); } catch (e) {}
+            toast(L("Journal synchronisé avec l’app ✓", "Journal synced with the app ✓"));
+            setTimeout(function () { location.reload(); }, 1400);
+          }
+        }
+      });
+    }).catch(function () {}).then(function () { syncing = false; });
+  }
+  function toast(msg) {
+    var t = document.createElement("div");
+    t.className = "tl42-toast tl-glass";
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 2600);
+  }
+
   /* ---------- boucle ---------- */
   var busy = false, timer = null;
   function pass() {
     if (busy) return; busy = true;
-    try { swapLogos(); favicon(); mount(); hub(); menus(); changelogCard(); } catch (e) {} finally { busy = false; }
+    try { swapLogos(); favicon(); mount(); hub(); menus(); changelogCard(); substanceHero(); } catch (e) {} finally { busy = false; }
+    try { var tk = authTok(); if (tk && tk !== lastSyncTok) appSync(true); } catch (e) {}
   }
   function soon() { clearTimeout(timer); timer = setTimeout(pass, 50); }
   function start() {
@@ -641,6 +764,8 @@
     document.addEventListener("input", onInput);
     window.addEventListener("storage", function (e) { if (e.key === SEV || e.key === MEDS) { mounted = null; soon(); } });
     setInterval(medTick, 30000);
+    setInterval(function () { appSync(false); }, 180000);
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") appSync(false); });
     onScroll(); pass();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

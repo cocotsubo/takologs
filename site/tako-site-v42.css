@@ -293,3 +293,118 @@ html.dark .tl42-hub a.tl-hub-item { background: hsl(0 0% 100% / .05); border-col
 .tl42 .tl-kicker svg { width: 16px; height: 16px; flex: none; }
 /* Molécules du fond : visibles nettes à travers les cartes et sous les textes → plus discrètes */
 html body .mol-field { opacity: .5; }
+
+/* =====================================================================
+   51.4.1 — Liquid Glass des cartes, dock plus bas, fiches substances
+   ===================================================================== */
+
+/* Cartes : le même verre que l'app (translucide, reflet, bord clair) */
+html:not(.tako-glass-off) body #root main .glass:not(#tl-x),
+html:not(.tako-glass-off) body #root main .glass-strong:not(#tl-x),
+html:not(.tako-glass-off) body #root main .glass-tint:not(#tl-x),
+html:not(.tako-glass-off) body #root .page-slide section > div[class*="grid"] > .glass-strong:not(#tl-x),
+html:not(.tako-glass-off) body #root .page-slide section > div[class*="grid"] > form.glass-strong:not(#tl-x),
+html:not(.tako-glass-off) body .tl42-hub.tl-glass:not(#tl-x) {
+  background: linear-gradient(145deg, hsl(0 0% 100% / .46), hsl(0 0% 100% / .2)) !important;
+  background-color: transparent !important;
+  border: 1px solid hsl(0 0% 100% / .66) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+  backdrop-filter: blur(22px) saturate(170%) !important;
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / .85),
+    inset 0 -1px 0 hsl(32 30% 40% / .06),
+    0 10px 30px hsl(32 40% 22% / .10) !important;
+}
+html.dark:not(.tako-glass-off) body #root main .glass:not(#tl-x),
+html.dark:not(.tako-glass-off) body #root main .glass-strong:not(#tl-x),
+html.dark:not(.tako-glass-off) body #root main .glass-tint:not(#tl-x),
+html.dark:not(.tako-glass-off) body #root .page-slide section > div[class*="grid"] > .glass-strong:not(#tl-x),
+html.dark:not(.tako-glass-off) body #root .page-slide section > div[class*="grid"] > form.glass-strong:not(#tl-x),
+html.dark:not(.tako-glass-off) body .tl42-hub.tl-glass:not(#tl-x) {
+  background: linear-gradient(145deg, hsl(var(--accent-h, 36) 22% 16% / .42), hsl(var(--accent-h, 36) 20% 8% / .26)) !important;
+  border-color: hsl(0 0% 100% / .12) !important;
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / .10), 0 12px 34px rgb(0 0 0 / .34) !important;
+}
+/* Les fenêtres (modales, menus) restent lisibles : verre dense */
+html body #root main .glass-modal:not(#tl-x),
+html body #root main .nav-sheet:not(#tl-x) { background: hsl(var(--accent-h, 36) 40% 97% / .9) !important; }
+html.dark body #root main .glass-modal:not(#tl-x),
+html.dark body #root main .nav-sheet:not(#tl-x) { background: hsl(var(--accent-h, 36) 20% 9% / .92) !important; }
+
+/* Dock du bas : une seule marge de sécurité (l'écart était compté deux fois dans la PWA) */
+html body nav.fixed.bottom-0:not(#tl-x) { padding-bottom: 0 !important; }
+html body nav.fixed.bottom-0:not(#tl-x) > div[style*="safe-area"] {
+  padding-bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px)) !important;
+}
+
+/* Fiche substance : en-tête compact + tuiles d'infos */
+section.theater.tl-hero { min-height: 0 !important; }
+.tl-hero .theater-sticky {
+  position: relative !important; top: 0 !important;
+  height: clamp(15rem, 40vh, 21rem) !important;
+}
+.tl-hero .theater-mol { width: min(58vw, 18rem) !important; transform: none !important; }
+.tl-hero .theater-emoji { font-size: clamp(2rem, 7vw, 3.4rem) !important; }
+.tl-hero .theater-name { font-size: clamp(2.3rem, 9vw, 4.2rem) !important; bottom: 4% !important; }
+.tl-hero .theater-dots { display: none !important; }
+.tl-hero .theater-acts {
+  margin: 0 auto !important; padding: .25rem 1rem 1.75rem !important;
+  gap: .75rem !important; max-width: 64rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tl-hero .theater-act {
+  opacity: 1 !important; filter: none !important; transform: none !important;
+  text-align: left !important; margin: 0 !important; max-width: none !important; width: auto !important;
+  padding: 14px 16px 15px; border-radius: 22px;
+  background: linear-gradient(145deg, hsl(0 0% 100% / .5), hsl(0 0% 100% / .22));
+  border: 1px solid hsl(0 0% 100% / .66);
+  -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / .85), 0 8px 24px hsl(32 40% 22% / .08);
+}
+html.dark .tl-hero .theater-act {
+  background: linear-gradient(145deg, hsl(var(--accent-h, 36) 22% 16% / .5), hsl(var(--accent-h, 36) 20% 8% / .3));
+  border-color: hsl(0 0% 100% / .12); box-shadow: inset 0 1px 0 hsl(0 0% 100% / .08), 0 10px 28px rgb(0 0 0 / .3);
+}
+.tl-hero .theater-act[data-tl-kind="2"], .tl-hero .theater-act[data-tl-kind="3"], .tl-hero .theater-act[data-tl-kind="4"] { grid-column: 1 / -1; }
+@media (min-width: 900px) {
+  .tl-hero .theater-acts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tl-hero .theater-act[data-tl-kind="2"], .tl-hero .theater-act[data-tl-kind="3"] { grid-column: auto; }
+}
+.tl-hero .theater-act[data-tl-label] .theater-act-k { display: none !important; }
+.tl-hero .theater-act[data-tl-label]::before {
+  content: attr(data-tl-label); display: block;
+  font: 700 .68rem/1.2 var(--font-heading, inherit); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--color-clay-500, #b0854f);
+}
+.tl-hero .theater-act-t {
+  font-size: clamp(1.3rem, 4.6vw, 1.85rem) !important; letter-spacing: -.02em !important;
+  line-height: 1.1 !important; margin-top: .35rem !important; color: var(--color-sand-900, #2d2112) !important;
+}
+html.dark .tl-hero .theater-act-t { color: var(--color-sand-50, #fbf7f0) !important; }
+.tl-hero .theater-act-d { font-size: .8rem !important; margin-top: .3rem !important; line-height: 1.35; }
+.tl-hero .theater-band { margin: .7rem 0 0 !important; max-width: none !important; font-size: .56rem !important; letter-spacing: .08em !important; }
+.tl-hero .theater-band span { height: 1.5rem !important; }
+.tl-hero .theater-curve { width: auto !important; }
+.tl-hero .theater-curve svg { margin-top: .5rem !important; height: 5.5rem !important; }
+.tl-hero .theater-act[data-tl-risk]::after {
+  content: ""; display: block; height: 7px; border-radius: 9px; margin-top: .7rem;
+  background:
+    linear-gradient(90deg, transparent calc(var(--tl-v, 0) * 1%), hsl(32 30% 85% / .85) 0),
+    linear-gradient(90deg, #7fb47c, #e2b551 50%, #d1644f);
+}
+html.dark .tl-hero .theater-act[data-tl-risk]::after {
+  background:
+    linear-gradient(90deg, transparent calc(var(--tl-v, 0) * 1%), hsl(0 0% 100% / .1) 0),
+    linear-gradient(90deg, #7fb47c, #e2b551 50%, #d1644f);
+}
+
+/* Petit message (synchro du journal) */
+.tl42-toast {
+  position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  z-index: 200; padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: .85rem;
+  background: hsl(0 0% 100% / .7); border: 1px solid hsl(0 0% 100% / .8); color: #2d2112;
+  -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
+  box-shadow: 0 10px 30px hsl(32 40% 22% / .15);
+}
+html.dark .tl42-toast { background: hsl(30 20% 10% / .8); border-color: hsl(0 0% 100% / .12); color: #fbf7f0; }
+.tl-hero .theater-act[data-tl-kind="0"] .theater-act-t { font-size: clamp(1.05rem, 3.6vw, 1.3rem) !important; overflow-wrap: anywhere; }
