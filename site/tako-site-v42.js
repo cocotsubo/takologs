@@ -571,31 +571,54 @@
     en: { nouv: ["The app’s “Curve” logo across the site.", "Liquid Glass top bar and dock, like the app and the /app/ page.", "New pages: Quitting, Medications, TakoDay, Tolerance, Doctor report.", "“The app’s tools” block on the home page."],
           corr: ["Top bar: light streak under the logo and molecules spilling over.", "TakoAI bar: glow line detached from the field.", "Updates card stuck on 37.3."] }
   };
+  /* Remplace le texte d'un élément sans retirer ses nœuds texte (React les garde en référence) */
+  function setText(el, txt) {
+    var first = true;
+    for (var c = el.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType !== 3) continue;
+      c.nodeValue = first ? txt : "";
+      first = false;
+    }
+    if (first) el.appendChild(document.createTextNode(txt));
+  }
   function changelogCard() {
     try {
       var main = document.querySelector("main"); if (!main) return;
-      var w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, null), node, hit = null;
-      while ((node = w.nextNode())) {
-        if (/^\s*(mises?\s*[aà]\s*jour|updates?)\s*·\s*takologs\s*v?3[0-9.]+\s*$/i.test(node.nodeValue || "")) { hit = node; break; }
+      /* Numéros de version figés dans l'app web (v37.4.1) : on affiche celui du site */
+      var leaves = main.querySelectorAll("p, span, b, small, div");
+      for (var v = 0; v < leaves.length; v++) {
+        var lf = leaves[v];
+        if (lf.childElementCount || lf.closest("[data-tl-vers]")) continue;
+        if (/^v3[0-9]\.[0-9.]+$/.test((lf.textContent || "").trim())) setText(lf, "v" + SITE_VERSION);
       }
-      if (!hit) return;
-      var card = hit.parentElement.closest(".glass-strong, a, section");
-      if (!card || card.getAttribute("data-tl42-cl") || card === main) return;
+      var kick = null, els = main.querySelectorAll("p, span, h2, h3, div");
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (el.querySelector("p, span, div, h2, h3, a, b")) continue;
+        var t = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (/^(mises? [aà] jour|updates?) ?·? ?takologs ?v?3[0-9.]+$/i.test(t)) { kick = el; break; }
+      }
+      if (!kick) return;
+      var card = kick.closest(".glass-strong, a, section");
+      if (!card || card === main || card.getAttribute("data-tl42-cl")) return;
       card.setAttribute("data-tl42-cl", "1");
-      hit.nodeValue = L("Mises à jour · TakoLogs ", "Updates · TakoLogs ") + SITE_VERSION;
-      var w2 = document.createTreeWalker(card, NodeFilter.SHOW_TEXT, null), t, bullets = [];
-      while ((t = w2.nextNode())) {
-        if (/^\s*TakoLogs\s+3[0-9.]+\s*$/.test(t.nodeValue || "")) t.nodeValue = "TakoLogs " + SITE_VERSION;
-        else if (/^\s*•/.test(t.nodeValue || "") && t.parentElement && !t.parentElement.childElementCount) bullets.push(t.parentElement);
+      setText(kick, L("Mises à jour · TakoLogs ", "Updates · TakoLogs ") + SITE_VERSION);
+      var w2 = document.createTreeWalker(card, NodeFilter.SHOW_TEXT, null), t2, bullets = [], titles = [];
+      while ((t2 = w2.nextNode())) {
+        var pe = t2.parentElement;
+        if (/^\s*TakoLogs\s+3[0-9.]+\s*$/.test(t2.nodeValue || "")) titles.push(pe);
+        else if (/^\s*•/.test(pe && pe.textContent || "") && pe && !pe.childElementCount && bullets.indexOf(pe) < 0) bullets.push(pe);
       }
+      titles.forEach(function (x) { setText(x, "TakoLogs " + SITE_VERSION); });
       var lists = [], seen = [];
       bullets.forEach(function (b) { var p = b.parentElement, idx = seen.indexOf(p); if (idx < 0) { seen.push(p); lists.push([b]); } else lists[idx].push(b); });
       var n = NOTES[lang()];
       [n.nouv, n.corr].forEach(function (txts, li) {
         var group = lists[li]; if (!group) return;
         var tmpl = group[0], parent = tmpl.parentElement;
-        group.forEach(function (b) { b.remove(); });
-        txts.forEach(function (tx) { var c = tmpl.cloneNode(false); c.textContent = "• " + tx; parent.appendChild(c); });
+        /* éléments gérés par React : masqués, jamais retirés (un retrait ferait planter son prochain rendu) */
+        group.forEach(function (b) { b.style.setProperty("display", "none", "important"); });
+        txts.forEach(function (tx) { var c = tmpl.cloneNode(false); c.removeAttribute("style"); c.setAttribute("data-tl42-note", "1"); c.textContent = "• " + tx; parent.appendChild(c); });
       });
     } catch (e) {}
   }
