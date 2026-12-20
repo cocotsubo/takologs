@@ -269,7 +269,6 @@ html.dark .tl42-hub a.tl-hub-item { background: hsl(0 0% 100% / .05); border-col
 .tl42-hub .tl-hub-ico svg { width: 20px; height: 20px; }
 .tl42-hub b { font-size: 15px; }
 .tl42-hub span.tl-hub-d { font-size: 12.5px; line-height: 1.4; color: var(--tl-muted); }
-@media (min-width: 1024px) { .tl42-hub { margin-left: auto; margin-right: auto; max-width: 80rem; } }
 
 /* Liens ajoutés au menu « Plus » / tiroir */
 [data-tl42-menu] svg.tl-mi { width: 16px; height: 16px; flex: none; }
