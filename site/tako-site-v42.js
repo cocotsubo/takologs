@@ -106,6 +106,24 @@
     }
   }
 
+  /* L'app web redessinait le favicon (ancien logo) à la teinte choisie : on garde la teinte, avec la Courbe */
+  var lastFav = "";
+  function favicon() {
+    try {
+      var hue = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--accent-h")) || 36;
+      var mono = document.documentElement.classList.contains("mono");
+      var top = mono ? "#8a8a8a" : "hsl(" + hue + ",52%,69%)", bot = mono ? "#3a3a3a" : "hsl(" + hue + ",38%,50%)";
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + top + '"/><stop offset="1" stop-color="' + bot + '"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#g)"/><path d="' + CURVE + '" fill="none" stroke="#fff" stroke-width="70" stroke-linecap="round"/></svg>';
+      var href = "data:image/svg+xml," + encodeURIComponent(svg);
+      var links = document.querySelectorAll('link[rel="icon"]');
+      if (!links.length) { var l = document.createElement("link"); l.rel = "icon"; l.type = "image/svg+xml"; document.head.appendChild(l); links = [l]; }
+      for (var i = 0; i < links.length; i++) if (links[i].getAttribute("href") !== href) { links[i].type = "image/svg+xml"; links[i].setAttribute("href", href); }
+      var at = document.querySelectorAll('link[rel="apple-touch-icon"], link[rel="apple-touch-icon-precomposed"]');
+      for (var k = 0; k < at.length; k++) if (/^data:/.test(at[k].getAttribute("href") || "")) at[k].setAttribute("href", "/apple-touch-icon.png?v=42.0");
+      lastFav = href;
+    } catch (e) {}
+  }
+
   /* ---------- top-bar : verre au défilement ---------- */
   function onScroll() {
     document.documentElement.classList.toggle("tl-stuck", (window.scrollY || document.documentElement.scrollTop) > 10);
@@ -461,12 +479,13 @@
   }
 
   /* ---------- montage des pages dans <main> ---------- */
-  var mounted = null;
+  var mounted = null, baseTitle = null;
   function mount() {
     var route = currentRoute(), main = document.querySelector("#root main") || document.querySelector("main");
     var page = document.getElementById("tl42-page");
     if (!route) {
       if (page) page.remove();
+      if (baseTitle !== null && mounted) { try { if (/ · TakoLogs$/.test(document.title)) document.title = baseTitle; } catch (e) {} }
       var hid = document.querySelectorAll("[data-tl42-hidden]");
       for (var i = 0; i < hid.length; i++) hid[i].removeAttribute("data-tl42-hidden");
       mounted = null;
@@ -487,6 +506,7 @@
     if (mounted !== route) {
       mounted = route;
       RENDER[route](page);
+      if (baseTitle === null) baseTitle = /· TakoLogs$/.test(document.title) ? "TakoLogs" : document.title;
       try { document.title = L(ROUTES[route].t[0], ROUTES[route].t[1]) + " · TakoLogs"; } catch (e) {}
       window.scrollTo(0, 0);
     }
@@ -584,11 +604,13 @@
   var busy = false, timer = null;
   function pass() {
     if (busy) return; busy = true;
-    try { swapLogos(); mount(); hub(); menus(); changelogCard(); } catch (e) {} finally { busy = false; }
+    try { swapLogos(); favicon(); mount(); hub(); menus(); changelogCard(); } catch (e) {} finally { busy = false; }
   }
   function soon() { clearTimeout(timer); timer = setTimeout(pass, 50); }
   function start() {
     try { new MutationObserver(soon).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+    try { new MutationObserver(function () { favicon(); }).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] }); } catch (e) {}
+    try { new MutationObserver(function () { favicon(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] }); } catch (e) {}
     window.addEventListener("hashchange", function () { mounted = null; soon(); });
     window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("click", onClick);

@@ -44,6 +44,10 @@ html.mono { --tl-icon-top: #8a8a8a; --tl-icon-bottom: #3a3a3a; --tl-accent: #333
 html.mono.dark { --tl-icon-top: #d8d8d8; --tl-icon-bottom: #8c8c8c; --tl-accent: #e6e6e6; --tl-accent-strong: #fff; }
 
 /* ---------- 2. Top-bar Liquid Glass ---------- */
+/* La barre ne restait pas en haut au défilement : html et body en overflow-x:hidden
+   devenaient des conteneurs de défilement, ce qui annule position:sticky.
+   overflow-x:clip coupe le débordement horizontal sans créer de conteneur. */
+html:not(#tl-x):not([style*="overflow"]), html:not(#tl-x) body:not([style*="overflow"]) { overflow-x: clip !important; overflow-y: visible !important; }
 html body header.sticky { z-index: 60 !important; }
 html body .app-header { padding-top: calc(env(safe-area-inset-top, 0px) + 10px) !important; }
 
@@ -287,3 +291,5 @@ html.dark .tl42-hub a.tl-hub-item { background: hsl(0 0% 100% / .05); border-col
   #tl42-page h1, #tl42-page h2, #tl42-page h3, #tl42-page td, #tl42-page th, #tl42-page p { color: #111 !important; }
 }
 .tl42 .tl-kicker svg { width: 16px; height: 16px; flex: none; }
+/* Molécules du fond : visibles nettes à travers les cartes et sous les textes → plus discrètes */
+html body .mol-field { opacity: .5; }
