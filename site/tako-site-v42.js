@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TakoLogs 42.0 — site aligné sur l'app (iOS / Android 51.x)
+   TakoLogs 51.4 — site aligné sur l'app (iOS / Android 51.x)
 
    - Logo « Courbe » de l'app partout (barre, pied de page, démarrage)
    - Top-bar Liquid Glass : transparente en haut de page, verre au défilement
@@ -15,7 +15,7 @@
    ========================================================================== */
 (function () {
   "use strict";
-  var SITE_VERSION = "42.0";
+  var SITE_VERSION = "51.4";
   var APP_VERSION = "51.4";
 
   /* ---------- outils ---------- */
@@ -119,7 +119,7 @@
       if (!links.length) { var l = document.createElement("link"); l.rel = "icon"; l.type = "image/svg+xml"; document.head.appendChild(l); links = [l]; }
       for (var i = 0; i < links.length; i++) if (links[i].getAttribute("href") !== href) { links[i].type = "image/svg+xml"; links[i].setAttribute("href", href); }
       var at = document.querySelectorAll('link[rel="apple-touch-icon"], link[rel="apple-touch-icon-precomposed"]');
-      for (var k = 0; k < at.length; k++) if (/^data:/.test(at[k].getAttribute("href") || "")) at[k].setAttribute("href", "/apple-touch-icon.png?v=42.0");
+      for (var k = 0; k < at.length; k++) if (/^data:/.test(at[k].getAttribute("href") || "")) at[k].setAttribute("href", "/apple-touch-icon.png?v=51.4");
       lastFav = href;
     } catch (e) {}
   }

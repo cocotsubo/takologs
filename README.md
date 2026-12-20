@@ -1,7 +1,7 @@
 Branche servie par le Worker Cloudflare tako-site sur www.takologs.com/app/ (page de téléchargement iOS + Android).
 Ne pas fusionner dans main.
 
-## site/ — habillage de www.takologs.com (version 42.0)
+## site/ — habillage de www.takologs.com (version 51.4)
 
 Le Worker `tako-site` sert ces fichiers à la place de ceux déployés avec le site :
 `/` et `/index.html` (index.html), `/assets/tako-site-v42.css|js`, les icônes

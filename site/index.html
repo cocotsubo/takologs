@@ -11,11 +11,11 @@
       name="description"
       content="TakoLogs : encyclopédie de substances, comparateur, réduction des risques et journal d'expériences."
     />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=42.0" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=42.0" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=42.0" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=42.0" />
-    <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=42.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=51.4" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=51.4" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=51.4" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=51.4" />
+    <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=51.4" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -247,7 +247,7 @@ html body [class*="glass"]{backdrop-filter:blur(18px) saturate(165%)!important;-
 /* Journal des versions + numero de version : contenu reel des correctifs deposes. Une passe, aucun observateur. */
 (function () {
   var VERSIONS = [
-    ["42.0", "Site aligne sur l'app 51.x : logo Courbe partout, top-bar et dock en Liquid Glass, pages Sevrage, Traitements, TakoDay, Tolerance et Rapport medecin, bloc Les outils de l'app sur l'accueil, halo TakoAI et carte Mises a jour corriges."],
+    ["51.4", "Site aligne sur l'app (meme numero de version que l'app iOS et Android) : logo Courbe partout, top-bar et dock en Liquid Glass, pages Sevrage, Traitements, TakoDay, Tolerance et Rapport medecin, bloc Les outils de l'app sur l'accueil, halo TakoAI et carte Mises a jour corriges."],
     ["41.22", "www.takologs.com actif : tous les points d'API servis sur le nouveau domaine, sans redirection visible."],
     ["41.21", "Migration vers takologs.com : code independant du domaine."],
     ["41.20", "#/substance/ sans identifiant renvoie vers la liste des substances."],
@@ -314,7 +314,7 @@ html body [class*="glass"]{backdrop-filter:blur(18px) saturate(165%)!important;-
         var el = els[i];
         if (el.childElementCount > 2) continue;
         var t = (el.textContent || '').trim();
-        if (/^Tako ?Logs v?[0-9.]+$/i.test(t)) { el.textContent = 'Tako Logs v42.0'; break; }
+        if (/^Tako ?Logs v?[0-9.]+$/i.test(t)) { el.textContent = 'Tako Logs v51.4'; break; }
       }
     } catch (e) {}
   }
@@ -350,7 +350,7 @@ html body [class*="glass"]{backdrop-filter:blur(18px) saturate(165%)!important;-
   purgeShell();
 })();
 </script>
-<link rel="stylesheet" href="/assets/tako-site-v42.css?v=2">
-<script defer src="/assets/tako-site-v42.js?v=2"></script>
+<link rel="stylesheet" href="/assets/tako-site-v42.css?v=3">
+<script defer src="/assets/tako-site-v42.js?v=3"></script>
 </body>
 </html>
