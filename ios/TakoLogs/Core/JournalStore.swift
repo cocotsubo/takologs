@@ -222,8 +222,7 @@ final class JournalStore: ObservableObject {
         db.experiences.first { $0.id == id }?.timedNotes.flatMap(\.attachments).forEach(NoteMedia.delete)
         mutate { d in
             d.experiences.removeAll { $0.id == id }
-            if !d.deleted.contains(id) { d.deleted.append(id) }
-            if d.deleted.count > 5000 { d.deleted.removeFirst(d.deleted.count - 5000) }
+            d.markDeleted(id)
             Self.rebuildTolerance(in: &d)
         }
         scheduleSave()
@@ -274,11 +273,7 @@ final class JournalStore: ObservableObject {
 
     func deleteIngestion(id: String) {
         mutate { d in
-            for ei in d.experiences.indices where d.experiences[ei].ingestions.contains(where: { $0.id == id }) {
-                let now = Date()
-                d.experiences[ei].removeIngestion(id: id, at: now)
-                d.experiences[ei].modifiedAt = now
-            }
+            d.deleteIngestion(id: id, at: Date())
             Self.rebuildTolerance(in: &d)
         }
         scheduleSave()
@@ -439,11 +434,9 @@ final class JournalStore: ObservableObject {
         guard !exps.isEmpty else { throw ImportError.empty }
         var added = 0
         var incoming: [Experience] = []
-        let existingIds = Set(db.experiences.map(\.id))
-        for var e in exps {
-            if existingIds.contains(e.id) { e.id = UUID().uuidString }
-            for i in e.ingestions.indices { e.ingestions[i].experienceId = e.id }
-            incoming.append(e)
+        let existingIds = Set(db.experiences.map(\.id)), gone = Set(db.deleted)
+        for e in exps {
+            incoming.append(JournalDB.readyToImport(e, existing: existingIds, gone: gone))
             added += 1
         }
         mutate { d in
