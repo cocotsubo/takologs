@@ -112,6 +112,15 @@ struct TakoLogsApp: App {
                 .task {
                     let a = ProcessInfo.processInfo.arguments
                     if let i = a.firstIndex(of: "-tlTheme"), i + 1 < a.count { ThemeStore.shared.settings.fantasy = a[i + 1] }
+                    // 60.0 : journal de démonstration pour les captures (`-tlDemo`), `-tlDemoOpen` ouvre la dernière session à plusieurs prises.
+                    if a.contains("-tlDemo") {
+                        journal.setDemo(true)
+                        AppSettings.shared.v.demoMode = true
+                        if a.contains("-tlDemoOpen"),
+                           let e = journal.experiences.sorted(by: { $0.experienceDate > $1.experienceDate }).first(where: { $0.ingestions.count >= 3 }) {
+                            router.tab = .logs; router.logsPath = NavigationPath(); router.logsPath.append(e.id)
+                        }
+                    }
                     if let i = a.firstIndex(of: "-tlOpen"), i + 1 < a.count, let u = URL(string: a[i + 1]) {
                         try? await Task.sleep(for: .seconds(1.5))
                         handle(u)
