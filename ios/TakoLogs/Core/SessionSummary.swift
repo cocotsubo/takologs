@@ -8,7 +8,7 @@ enum SessionSummary {
     static func curve(_ exp: Experience, catalog: Catalog, count: Int = 64) -> (points: [Double], start: Date, end: Date)? {
         let items: [(Ingestion, Substance?, CurveParams)] = exp.sortedIngestions.map { i in
             let s = catalog.find(name: i.substanceName)
-            return (i, s, s?.curve ?? .fallback)
+            return (i, s, i.curveParams(s))
         }
         guard let start = items.map({ $0.0.ingestionTime }).min(),
               let end = items.map({ $0.0.ingestionTime.addingTimeInterval($0.2.total * 60) }).max(), end > start else { return nil }
@@ -94,7 +94,7 @@ extension SessionSummary {
         for (i, pair) in ings.enumerated() {
             let key = (pair.1?.slug ?? pair.0.substanceName).lowercased()
             if items[key] == nil { keys.append(key); first[key] = pair }
-            items[key, default: []].append(CurveMath.Item(start: pair.0.ingestionTime, params: pair.1?.curve ?? .fallback, amplitude: amps[i]))
+            items[key, default: []].append(CurveMath.Item(start: pair.0.ingestionTime, params: pair.0.curveParams(pair.1), amplitude: amps[i]))
         }
         return keys.compactMap { k in
             guard let f = first[k], let its = items[k] else { return nil }
@@ -115,13 +115,13 @@ extension SessionSummary {
     @MainActor
     static func cachedCurves(_ exp: Experience, catalog: Catalog, prefs: UserPrefs, fallback: Color, count: Int = 48)
         -> (combined: [Double], series: [CurveSeries], start: Date, end: Date)? {
-        let key = "\(exp.id)|\(exp.ingestions.hashValue)|\(prefs.colors.hashValue)|\(unified)|\(count)"
+        let key = "\(exp.id)|\(exp.ingestions.hashValue)|\(prefs.version)|\(catalog.version)|\(unified)|\(fallback)|\(count)"
         if let hit = cache[key] { return hit }
         guard let c = curve(exp, catalog: catalog, count: count) else { return nil }
         let pairs = exp.sortedIngestions.map { ($0, catalog.find(name: $0.substanceName)) }
         let v = (combined: c.points, series: series(pairs, from: c.start, to: c.end, catalog: catalog, prefs: prefs, fallback: fallback, count: count),
                  start: c.start, end: c.end)
-        if cache.count > 400 { cache.removeAll(keepingCapacity: true) }
+        if cache.count > 2000 { cache.removeAll(keepingCapacity: true) }
         cache[key] = v
         return v
     }

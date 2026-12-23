@@ -22,7 +22,7 @@ struct GlassBackground: View {
                     .opacity(theme.settings.wallpaperOpacity)
                     .clipped()
             }
-            if theme.settings.auroraBackground && !theme.isOLED {
+            if theme.settings.auroraBackground && !theme.isOLED && theme.fantasy?.noAurora != true {
                 // Les taches de couleur sont rendues UNE fois (drawingGroup) puis seulement déplacées :
                 // Core Animation interpole le décalage sans recalculer les flous à chaque image.
                 GeometryReader { geo in
@@ -47,12 +47,16 @@ struct GlassBackground: View {
                     withAnimation(.easeInOut(duration: 16).repeatForever(autoreverses: true)) { drift = true }
                 }
             }
+            if let scene = theme.fantasy?.scene, !theme.settings.hasWallpaper {
+                // 60.0 : le décor Rétro 1 bit glisse lentement, comme un fond d'écran dynamique.
+                if scene == .retro { RetroPanningScene(animate: animate) } else { ThemeSceneView(scene: scene) }
+            }
             // Passe 9 : molécules en fond, qui tournent lentement (figées si animations réduites).
-            if settings.v.moleculeBackground && !theme.isOLED {
+            if settings.v.moleculeBackground && !theme.isOLED && theme.fantasy?.scene == nil && theme.fantasy?.noMolecules != true {
                 MoleculeBackdrop(color: p.foreground.opacity(p.isDark ? 0.10 : 0.09),
                                  animate: !lite && settings.v.uiAnimations && !theme.settings.reduceMotion && !UIAccessibility.isReduceMotionEnabled)
             }
-            if settings.v.particles && !lite && !UIAccessibility.isReduceMotionEnabled, let fx = theme.fantasy?.particles {
+            if settings.v.particles && (!lite || settings.particlesAllowedInLite) && !UIAccessibility.isReduceMotionEnabled, let fx = theme.fantasy?.particles {
                 ParticleOverlay(kind: fx, color: p.accent)
             }
         }
@@ -73,12 +77,43 @@ extension View {
         self
             .font(.tako(.body))   // Lot 02 : police par défaut aussi dans les feuilles et pages poussées
             .scrollContentBackground(.hidden)
+            .modifier(MacReadableWidth())
             .background { GlassBackground() }
     }
 
     /// Carte en verre liquide (iOS 26).
     func glassCard(radius: CGFloat? = nil, tint: Color? = nil, interactive: Bool = false) -> some View {
         modifier(GlassCardModifier(radius: radius, tint: tint, interactive: interactive))
+    }
+
+    /// Carte d'une ligne de longue liste : Liquid Glass, ou verre « peint » sur les iPhone modestes (voir `AppSettings.lightRows`).
+    @ViewBuilder
+    func glassRow(radius: CGFloat = 22) -> some View {
+        if let surface = ThemeStore.shared.fantasy?.surface, surface != .glass { modifier(SurfaceCardModifier(surface: surface, radius: radius, tint: nil)) }
+        else if AppSettings.shared.lightRows { modifier(PaintedGlassModifier(radius: radius)) }
+        else { glassCard(radius: radius, interactive: true) }
+    }
+}
+
+/// Aspect du verre (voile, reflet en haut, liseré) avec de simples dégradés : aucun flou à recalculer pendant le défilement.
+private struct PaintedGlassModifier: ViewModifier {
+    @Environment(\.palette) private var p
+    var radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let hi = p.isDark ? 0.13 : 0.72, lo = p.isDark ? 0.05 : 0.46
+        content
+            .background {
+                shape.fill(LinearGradient(colors: [.white.opacity(hi), .white.opacity(lo)], startPoint: .top, endPoint: .bottom))
+                shape.fill(p.accent.opacity(p.isDark ? 0.06 : 0.05))
+            }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(p.isDark ? 0.30 : 0.95), .white.opacity(p.isDark ? 0.05 : 0.30)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(shape)
     }
 }
 
@@ -95,7 +130,10 @@ private struct GlassCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let r = radius ?? envRadius
         let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
-        if settings.matteGlass {
+        if let surface = theme.fantasy?.surface, surface != .glass {
+            // 51.2.1 : Minimal, Skéomorphisme, Hermès remplacent le verre par leur propre matière.
+            content.modifier(SurfaceCardModifier(surface: surface, radius: r, tint: tint))
+        } else if settings.matteGlass {
             // Mode compatibilité : matériau simple (beaucoup moins coûteux que le verre liquide en liste).
             content
                 .background((tint ?? p.glassTint).opacity(p.isDark ? 0.16 : 0.10), in: shape)
@@ -115,6 +153,152 @@ private struct GlassCardModifier: ViewModifier {
         } else {
             content.glassEffect(glass, in: shape)
         }
+    }
+}
+
+/// 51.2.1 : cartes des thèmes à matière propre.
+/// - flat (Minimal) : aplat uni, contour net, aucun flou. Lisibilité maximale.
+/// - skeuo (Skéomorphisme) : cellule blanche brillante, liseré gris, ombre portée, reflet en haut, comme les listes d'iOS 6.
+/// - leather (Hermès) : cuir grainé en dégradé, surpiqûre pointillée.
+struct SurfaceCardModifier: ViewModifier {
+    @Environment(\.palette) private var p
+    var surface: FantasyTheme.Surface
+    var radius: CGFloat
+    var tint: Color?
+
+    func body(content: Content) -> some View {
+        switch surface {
+        case .glass:
+            content
+        case .flat:
+            let shape = RoundedRectangle(cornerRadius: min(radius, 14), style: .continuous)
+            content
+                .background((tint ?? .clear).opacity(0.25), in: shape)
+                .background(p.background, in: shape)
+                .overlay(shape.strokeBorder(p.foreground, lineWidth: 1.5).allowsHitTesting(false))
+                .contentShape(shape)
+        case .skeuo:
+            let shape = RoundedRectangle(cornerRadius: min(radius, 11), style: .continuous)
+            content
+                .background {
+                    ZStack {
+                        shape.fill(LinearGradient(colors: [Color(white: 1), Color(white: 0.94)], startPoint: .top, endPoint: .bottom))
+                        if let tint { shape.fill(tint.opacity(0.18)) }
+                        // Reflet brillant sur la moitié haute.
+                        shape.fill(LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0)], startPoint: .top, endPoint: .center))
+                            .padding(1)
+                    }
+                    .shadow(color: .black.opacity(0.28), radius: 1.5, y: 1.5)
+                }
+                .overlay(shape.strokeBorder(Color(hex: "#a7b0bb"), lineWidth: 1).allowsHitTesting(false))
+                .overlay(shape.inset(by: 1).stroke(Color.white.opacity(0.9), lineWidth: 1).mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .center)).allowsHitTesting(false))
+                .contentShape(shape)
+        case .leather:
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            // 51.9 : marge supplémentaire pour que le texte ne colle pas à la couture.
+            content.padding(5)
+                .background {
+                    ZStack {
+                        shape.fill(LinearGradient(colors: [Color(hex: "#7a4120"), Color(hex: "#55290f")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        if let tint { shape.fill(tint.opacity(0.22)) }
+                        LeatherGrain().clipShape(shape).opacity(0.5)
+                    }
+                    .shadow(color: .black.opacity(0.45), radius: 6, y: 3)
+                }
+                .overlay(shape.inset(by: 3.5).stroke(Color(hex: "#f3d9a8").opacity(0.75), style: StrokeStyle(lineWidth: 1.2, dash: [6, 4])).allowsHitTesting(false))
+                .contentShape(shape)
+        case .blackLeather:
+            // 51.6 — Cuir noir : cuir grainé noir, surpiqûre ivoire.
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            content.padding(5)
+                .background {
+                    ZStack {
+                        shape.fill(LinearGradient(colors: [Color(hex: "#2e2b29"), Color(hex: "#121110")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        if let tint { shape.fill(tint.opacity(0.18)) }
+                        LeatherGrain().clipShape(shape).opacity(0.55)
+                    }
+                    .shadow(color: .black.opacity(0.6), radius: 6, y: 3)
+                }
+                .overlay(shape.inset(by: 3.5).stroke(Color(hex: "#e6dfd3").opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [6, 4])).allowsHitTesting(false))
+                .contentShape(shape)
+        case .system:
+            // 51.6 — iOS classique : cellule groupée unie (blanc sur gris clair, gris foncé sur noir), sans bordure.
+            let shape = RoundedRectangle(cornerRadius: min(radius, 12), style: .continuous)
+            content
+                .background((tint ?? .clear).opacity(0.14), in: shape)
+                .background(p.isDark ? Color(hex: "#1c1c1e") : Color.white, in: shape)
+                .contentShape(shape)
+        case .pixel:
+            // 60.0 — Rétro 1 bit : fenêtre blanche, contour noir de 2 pt, ombre portée dure (sans flou).
+            let shape = RoundedRectangle(cornerRadius: min(radius, 5), style: .continuous)
+            content
+                .background((tint ?? .clear).opacity(0.14), in: shape)
+                .background(Color.white, in: shape)
+                .background(shape.fill(Color.black).offset(x: 3, y: 3))
+                .overlay(shape.strokeBorder(Color.black, lineWidth: 2).allowsHitTesting(false))
+                .contentShape(shape)
+        case .wiki:
+            // 60.0 — Encyclopédie : bloc de page net, filet gris bleuté, ombre très légère.
+            let shape = RoundedRectangle(cornerRadius: min(radius, 10), style: .continuous)
+            content
+                .background((tint ?? .clear).opacity(0.10), in: shape)
+                .background(p.isDark ? Color(hex: "#1b1d2a") : Color.white, in: shape)
+                .overlay(shape.strokeBorder(p.isDark ? Color(hex: "#2e3246") : Color(hex: "#d3d6e4"), lineWidth: 1).allowsHitTesting(false))
+                .shadow(color: Color(hex: "#1d1f2b").opacity(0.06), radius: 4, y: 2)
+                .contentShape(shape)
+        case .archive:
+            // 60.0 — Archives : papier sombre, double filet doré.
+            let shape = RoundedRectangle(cornerRadius: min(radius, 6), style: .continuous)
+            content
+                .background((tint ?? .clear).opacity(0.14), in: shape)
+                .background(LinearGradient(colors: [Color(hex: "#241d13"), Color(hex: "#18130c")], startPoint: .top, endPoint: .bottom), in: shape)
+                .overlay(shape.strokeBorder(Color(hex: "#8a7046").opacity(0.75), lineWidth: 1).allowsHitTesting(false))
+                .overlay(shape.inset(by: 3.5).stroke(Color(hex: "#8a7046").opacity(0.28), lineWidth: 0.6).allowsHitTesting(false))
+                .contentShape(shape)
+        case .clear:
+            // 60.0 — Futuriste : carte entièrement transparente, simple filet dégradé.
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            content
+                .background((tint ?? .clear).opacity(0.06), in: shape)
+                .overlay(shape.strokeBorder(LinearGradient(colors: [p.foreground.opacity(0.30), p.foreground.opacity(0.05), p.accent.opacity(0.22)],
+                                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.6).allowsHitTesting(false))
+                .contentShape(shape)
+        case .aero:
+            // 51.6 — Aero Glass (Windows 7) : verre bleuté translucide, reflet brillant en haut, liseré blanc et contour sombre.
+            let shape = RoundedRectangle(cornerRadius: min(radius, 10), style: .continuous)
+            content
+                .background {
+                    ZStack {
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(LinearGradient(colors: [Color(hex: "#9fd8ff").opacity(p.isDark ? 0.30 : 0.45), Color(hex: "#2a7fd4").opacity(p.isDark ? 0.30 : 0.22)],
+                                                  startPoint: .top, endPoint: .bottom))
+                        if let tint { shape.fill(tint.opacity(0.15)) }
+                        shape.fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.08), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.48)))
+                            .padding(1)
+                    }
+                    .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
+                }
+                .overlay(shape.inset(by: 1).stroke(Color.white.opacity(0.75), lineWidth: 1).allowsHitTesting(false))
+                .overlay(shape.strokeBorder(Color(hex: "#0b2a4a").opacity(0.55), lineWidth: 1).allowsHitTesting(false))
+                .contentShape(shape)
+        }
+    }
+}
+
+/// Grain de cuir (points aléatoires, dessinés une fois).
+struct LeatherGrain: View {
+    var body: some View {
+        Canvas { g, size in
+            var seed: UInt64 = 0x9E3779B97F4A7C15
+            func next() -> CGFloat { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return CGFloat(seed >> 33) / CGFloat(UInt32.max >> 1) }
+            let n = Int(size.width * size.height / 90)
+            for _ in 0..<min(n, 6000) {
+                let x = next() * size.width, y = next() * size.height, r = 1 + next() * 2.4
+                g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r * 0.8)), with: .color(next() > 0.5 ? .black.opacity(0.18) : .white.opacity(0.07)))
+            }
+        }
+        .drawingGroup()
+        .allowsHitTesting(false)
     }
 }
 
@@ -310,9 +494,10 @@ struct FlowLayout: Layout {
 // MARK: - Retour haptique
 
 enum Haptics {
-    static func tap() { UIImpactFeedback.light() }
-    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-    static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    private static var on: Bool { AppSettings.shared.v.haptics }
+    static func tap() { if on { UIImpactFeedback.light() } }
+    static func success() { if on { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
+    static func warning() { if on { UINotificationFeedbackGenerator().notificationOccurred(.warning) } }
 }
 
 private enum UIImpactFeedback {
@@ -324,17 +509,38 @@ private enum UIImpactFeedback {
 /// Applique palette, tint, police et rayon des cartes à tout le sous-arbre.
 struct ThemedRoot<Content: View>: View {
     @EnvironmentObject private var theme: ThemeStore
+    @ObservedObject private var app = AppSettings.shared
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var systemType
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         let pal = theme.palette(dark: scheme == .dark)
         content()
+            // 51.3 : taille et graisse du texte choisies dans Affichage personnalisé.
+            .dynamicTypeSize(app.dynamicType ?? systemType)
+            .environment(\.legibilityWeight, app.v.boldText ? .bold : .regular)
             .environment(\.palette, pal)
             .environment(\.cardRadius, CGFloat(theme.settings.cornerRadius))
             .tint(pal.accent)
             .foregroundStyle(pal.foreground)
             // (passe 7) plus de .fontDesign ici : il pouvait remplacer Josefin par une police système.
             .font(.tako(.body))
+    }
+}
+
+
+/// 51.5 (Mac) : sur une grande fenêtre, le contenu des pages reste sur une colonne lisible et centrée
+/// (marges latérales du défilement), au lieu de cartes étirées sur toute la largeur.
+struct MacReadableWidth: ViewModifier {
+    @State private var width: CGFloat = 0
+    func body(content: Content) -> some View {
+        #if targetEnvironment(macCatalyst)
+        content
+            .contentMargins(.horizontal, max(0, (width - 900) / 2), for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        #else
+        content
+        #endif
     }
 }

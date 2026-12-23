@@ -9,17 +9,32 @@ final class IconStore: ObservableObject {
 
     init() {
         current = UserDefaults.standard.string(forKey: "takologs-icon") ?? UIApplication.shared.alternateIconName ?? "AppIcon"
+        // 51.2 : l'icône Camel est devenue l'icône principale. Un ancien choix « IconCamel » revient sur l'icône principale.
+        if current == "IconCamel" {
+            DispatchQueue.main.async { IconStore.shared.apply("AppIcon") }
+        }
     }
 
-    var choice: AppIconChoice { AppIconChoice.all.first { $0.id == current } ?? AppIconChoice.all[0] }
+    var choice: AppIconChoice {
+        AppIconChoice.all.first { $0.id == current }
+            ?? (UIImage(named: "Preview" + current) != nil ? AppIconChoice(id: current, fr: current, en: current, fantasy: true) : AppIconChoice.all[0])
+    }
 
     func apply(_ id: String) {
+        if id != current { Trophies.shared.event(.appIcon) }
         current = id
         UserDefaults.standard.set(id, forKey: "takologs-icon")
         guard UIApplication.shared.supportsAlternateIcons else { return }
         let target: String? = id == "AppIcon" ? nil : id
         guard UIApplication.shared.alternateIconName != target else { return }
-        UIApplication.shared.setAlternateIconName(target) { _ in }
+        UIApplication.shared.setAlternateIconName(target) { error in
+            // 51.8 : iOS refuse parfois le changement pendant une transition (feuille, animation) : on réessaie une fois.
+            guard error != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                guard UIApplication.shared.alternateIconName != target else { return }
+                UIApplication.shared.setAlternateIconName(target) { _ in }
+            }
+        }
     }
 }
 
@@ -74,7 +89,9 @@ struct AppIconChoice: Identifiable {
     var preview: String { "Preview" + id }
 
     static let all: [AppIconChoice] = [
-        .init(id: "AppIcon", fr: "Sable", en: "Sand"),
+        // 51.2 : l'icône principale est le logo officiel (Camel). L'ancienne icône Sable devient une alternative.
+        .init(id: "AppIcon", fr: "TakoLogs", en: "TakoLogs"),
+        .init(id: "IconSand", fr: "Sable", en: "Sand"),
         .init(id: "IconNight", fr: "Nuit", en: "Night"),
         .init(id: "IconMono", fr: "Papier", en: "Paper"),
         .init(id: "IconInk", fr: "Encre", en: "Ink"),
@@ -89,12 +106,50 @@ struct AppIconChoice: Identifiable {
         .init(id: "IconNeon", fr: "Néon", en: "Neon", fantasy: true),
         .init(id: "IconGalaxy", fr: "Galaxie", en: "Galaxy", fantasy: true),
         .init(id: "IconEden", fr: "Eden", en: "Eden", fantasy: true),
+        .init(id: "IconGTA6", fr: "GTA VI", en: "GTA VI", fantasy: true),
+        .init(id: "IconGold", fr: "Gold", en: "Gold", fantasy: true),
+        .init(id: "IconBreakingBad", fr: "Breaking Bad", en: "Breaking Bad", fantasy: true),
+        .init(id: "IconMatrix", fr: "Matrix", en: "Matrix", fantasy: true),
+        .init(id: "IconPride", fr: "Fiertés", en: "Pride", fantasy: true),
+        .init(id: "IconMinimal", fr: "Minimal", en: "Minimal", fantasy: true),
+        .init(id: "IconAstronaut", fr: "Astronaute", en: "Astronaut", fantasy: true),
+        .init(id: "IconLSD", fr: "LSD", en: "LSD", fantasy: true),
+        .init(id: "IconSnow", fr: "Neige", en: "Snow", fantasy: true),
+        .init(id: "IconWeed", fr: "Weed", en: "Weed", fantasy: true),
+        .init(id: "IconCyberpunk", fr: "Cyberpunk", en: "Cyberpunk", fantasy: true),
+        .init(id: "IconLeather", fr: "Hermès", en: "Hermès", fantasy: true),
+        .init(id: "IconSkeuo", fr: "Skéomorphisme", en: "Skeuomorphism", fantasy: true),
+        // 51.8 : icônes des thèmes 51.6 et 51.7, absentes de la liste (le logo de l'app retombait sur l'icône par défaut).
+        .init(id: "IconDrank", fr: "Purple Drank", en: "Purple Drank", fantasy: true),
+        .init(id: "IconClassic", fr: "iOS classique", en: "Classic iOS", fantasy: true),
+        .init(id: "IconAero", fr: "Aero Glass", en: "Aero Glass", fantasy: true),
+        .init(id: "IconDune", fr: "Blanc / sable", en: "White / sand", fantasy: true),
+        .init(id: "IconFire", fr: "Feu", en: "Fire", fantasy: true),
+        .init(id: "IconLeatherBlack", fr: "Cuir noir", en: "Black leather", fantasy: true),
+        .init(id: "IconRacer", fr: "Bolide", en: "Racer", fantasy: true),
+        .init(id: "IconDusk", fr: "Coucher de soleil", en: "Sunset", fantasy: true),
+        .init(id: "IconBliss", fr: "Bliss", en: "Bliss", fantasy: true),
+        .init(id: "IconDeveloper", fr: "Développeur", en: "Developer", fantasy: true),
+        // 60.0
+        .init(id: "IconRetro", fr: "Rétro 1 bit", en: "1-bit Retro", fantasy: true),
+        .init(id: "IconLeopard", fr: "Léopard", en: "Leopard", fantasy: true),
+        .init(id: "IconEncyclo", fr: "Encyclopédie", en: "Encyclopedia", fantasy: true),
+        .init(id: "IconArchives", fr: "Archives", en: "Archives", fantasy: true),
+        .init(id: "IconFutur", fr: "Futuriste", en: "Futuristic", fantasy: true),
     ]
 }
 
 struct AppIconPicker: View {
     @ObservedObject private var icons = IconStore.shared
+    @ObservedObject private var shop = ThemeShop.shared
     @Environment(\.palette) private var p
+    @State private var locked: FantasyTheme?
+
+    /// 51.9 : l'icône d'un thème verrouillé est verrouillée avec lui.
+    private func lockingTheme(_ icon: AppIconChoice) -> FantasyTheme? {
+        guard icon.fantasy, let f = FantasyTheme.all.first(where: { $0.icon == icon.id }), !shop.isUnlocked(f.id) else { return nil }
+        return f
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -102,12 +157,14 @@ struct AppIconPicker: View {
             Text(TL("Fantaisie", "Fun")).font(.tako(.footnote, weight: .bold)).foregroundStyle(p.secondary)
             grid(AppIconChoice.all.filter { $0.fantasy })
         }
+        .sheet(item: $locked) { f in ThemeUnlockSheet(theme: f) }
     }
 
     private func grid(_ list: [AppIconChoice]) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 12)], spacing: 12) {
             ForEach(list) { icon in
                 Button {
+                    if let f = lockingTheme(icon) { locked = f; return }
                     icons.apply(icon.id)
                     Haptics.tap()
                 } label: {
@@ -118,6 +175,12 @@ struct AppIconPicker: View {
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .stroke(p.accent, lineWidth: icons.current == icon.id ? 3 : 0))
                             .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+                            .overlay(alignment: .topTrailing) {
+                                if lockingTheme(icon) != nil {
+                                    Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                        .padding(5).background(Circle().fill(.black.opacity(0.55))).offset(x: 4, y: -4)
+                                }
+                            }
                         Text(icon.label).font(.tako(.caption2, weight: .bold))
                     }
                 }
@@ -136,10 +199,10 @@ struct CreditsCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 TakoLogo(size: 26, showWordmark: false)
-                Text(TL("Un projet de Corentin D.", "A project by Corentin D.")).font(.tako(.headline))
+                Text(TL("Fait en Europe avec amour de la RDR par Takotsubo", "Made in Europe with love for harm reduction by Takotsubo")).font(.tako(.headline))
             }
-            Text(TL("Bravo et merci à Corentin D. pour la création de TakoLogs — un outil libre, pensé par et pour la communauté psychonaute.",
-                    "Congrats and thanks to Corentin D. for creating TakoLogs — a free tool made by and for the psychonaut community."))
+            Text(TL("TakoLogs est un outil libre de réduction des risques, pensé par et pour la communauté psychonaute.",
+                    "TakoLogs is a free harm reduction tool, made by and for the psychonaut community."))
                 .font(.tako(.footnote)).foregroundStyle(p.secondary)
             Link(destination: Self.github) {
                 Label(TL("Voir le projet sur GitHub", "View the project on GitHub"), systemImage: "chevron.left.forwardslash.chevron.right")

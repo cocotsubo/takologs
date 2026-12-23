@@ -4,13 +4,21 @@ import WidgetKit
 /// Écrit l'instantané lu par les widgets / l'Apple Watch, puis demande leur rafraîchissement.
 @MainActor
 enum WidgetSync {
-    private static var lastSignature = ""
+    private static var lastSignature = Data()
 
     static func snapshot(journal: JournalStore, catalog: Catalog, prefs: UserPrefs, theme: ThemeStore) -> WidgetSnapshot {
         var s = WidgetSnapshot()
         let now = Date()
         s.userName = ProfileStore.shared.name
         s.hue = theme.effectiveHue
+        if let f = theme.fantasyTheme {
+            s.skin = f.id
+            s.accentHex = f.forceLight ? f.accentLight : f.accent
+            s.skinColors = f.widgetColors
+            s.skinDark = f.forceDark ? true : (f.forceLight ? false : nil)
+        }
+        // 51.9 : la couleur d'accent choisie à la main prime aussi dans les widgets (comme dans l'app).
+        if let hex = theme.settings.accentHex { s.accentHex = hex }
         s.french = L10n.shared.lang == .fr
         if catalog.isLoaded, let live = journal.liveSession(now: now, catalog: catalog) {
             var seen = Set<String>()
@@ -20,10 +28,9 @@ enum WidgetSync {
                            substances: names.joined(separator: " · "), phase: live.phaseCode, phaseLabel: phaseLabel(live.phaseCode),
                            points: live.curve, start: live.start, end: live.end, count: live.items.count)
         }
-        let all = journal.allIngestions
         s.sessions = journal.experiences.count
-        s.ingestions7d = all.filter { now.timeIntervalSince($0.ingestionTime) < 7 * 86400 }.count
-        s.activeDays30 = Set(all.filter { now.timeIntervalSince($0.ingestionTime) < 30 * 86400 }.map { ISO.day($0.ingestionTime) }).count
+        s.ingestions7d = journal.recentIngestions(since: now.addingTimeInterval(-7 * 86400)).count
+        s.activeDays30 = Set(journal.recentIngestions(since: now.addingTimeInterval(-30 * 86400)).map { Calendar.current.startOfDay(for: $0.ingestionTime) }).count
         if let last = journal.experiences.first {
             s.lastSessionDate = last.sortedIngestions.last?.ingestionTime ?? last.experienceDate
             s.lastSessionTitle = last.title
@@ -40,12 +47,32 @@ enum WidgetSync {
             let sub = catalog.find(name: k)
             return .init(name: sub?.name ?? k, emoji: prefs.emoji(for: sub), slug: sub?.slug)
         }
+        if catalog.isLoaded {
+            // 51.6 — catalogue pour la montre : fréquentes d'abord, puis le reste par ordre alphabétique.
+            let rank = prefs.usage
+            let subs = catalog.substances.sorted { a, b in
+                let ua = rank[a.name.lowercased()] ?? rank[a.name] ?? 0, ub = rank[b.name.lowercased()] ?? rank[b.name] ?? 0
+                return ua != ub ? ua > ub : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            }
+            s.picks = subs.prefix(160).map { sub in
+                let last = prefs.lastDoses[sub.name.lowercased()]
+                var seen = Set<String>()
+                let routes = sub.doses.compactMap { d -> WidgetSnapshot.PickRoute? in
+                    let r = Route.normalize(d.route)
+                    guard seen.insert(r).inserted else { return nil }
+                    return .init(route: r, unit: d.unit, light: d.light, common: d.common, strong: d.strong)
+                }
+                let used = (rank[sub.name.lowercased()] ?? rank[sub.name] ?? 0) > 0
+                return .init(name: sub.name, emoji: prefs.emoji(for: sub), category: sub.category, routes: routes,
+                             lastRoute: last?.route, lastDose: last?.dose, lastUnit: last?.unit, frequent: used)
+            }
+        }
         return s
     }
 
     static func push(journal: JournalStore, catalog: Catalog, prefs: UserPrefs, theme: ThemeStore) {
         var s = snapshot(journal: journal, catalog: catalog, prefs: prefs, theme: theme)
-        let sig = (try? JSONEncoder().encode({ () -> WidgetSnapshot in var c = s; c.updatedAt = .distantPast; return c }())).map { $0.base64EncodedString() } ?? ""
+        let sig = (try? JSONEncoder().encode({ () -> WidgetSnapshot in var c = s; c.updatedAt = .distantPast; return c }())) ?? Data()
         guard sig != lastSignature else { return }
         lastSignature = sig
         s.updatedAt = Date()

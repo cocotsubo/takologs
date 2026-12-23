@@ -61,7 +61,42 @@ public struct WidgetSnapshot: Codable, Hashable {
     public var lastSessionEmojis: String?
     public var tolerance: [Tolerance] = []
     public var quick: [Quick] = []
+    /// 51.6 — catalogue compact pour l'app Apple Watch (substance, voies, doses repères, dernière prise).
+    public var picks: [Pick]?
+
+    public struct PickRoute: Codable, Hashable {
+        public var route: String
+        public var unit: String
+        public var light: Double
+        public var common: Double
+        public var strong: Double
+        public init(route: String, unit: String, light: Double, common: Double, strong: Double) {
+            self.route = route; self.unit = unit; self.light = light; self.common = common; self.strong = strong
+        }
+    }
+
+    public struct Pick: Codable, Hashable, Identifiable {
+        public var name: String
+        public var emoji: String
+        public var category: String
+        public var routes: [PickRoute]
+        public var lastRoute: String?
+        public var lastDose: Double?
+        public var lastUnit: String?
+        public var frequent: Bool
+        public var id: String { name }
+        public init(name: String, emoji: String, category: String, routes: [PickRoute], lastRoute: String?, lastDose: Double?, lastUnit: String?, frequent: Bool) {
+            self.name = name; self.emoji = emoji; self.category = category; self.routes = routes
+            self.lastRoute = lastRoute; self.lastDose = lastDose; self.lastUnit = lastUnit; self.frequent = frequent
+        }
+    }
     public var french: Bool = true
+    /// 51.6 : thème de l'app (identifiant) et sa couleur d'accent, pour habiller les widgets.
+    public var skin: String?
+    public var accentHex: String?
+    /// 51.9 : couleurs de fond du thème (dégradé des widgets) et mode sombre imposé par le thème.
+    public var skinColors: [String]?
+    public var skinDark: Bool?
 
     public init() {}
 

@@ -61,7 +61,10 @@ struct AccountView: View {
                     if mode == .signup { TextField(T("profile.displayNamePh"), text: $name).takoField() }
                     if mode == .reset { TextField(TL("Code du lien reçu par e-mail", "Token from the email link"), text: $token).textInputAutocapitalization(.never).takoField() }
                     if mode != .forgot {
-                        SecureField(T("login.passwordPh"), text: $password).textContentType(mode == .login ? .password : .newPassword).takoField()
+                        TakoPasswordField(text: $password, isNew: mode != .login)
+                            .submitLabel(.go)
+                            .onSubmit { if !account.busy { Task { await submit() } } }
+                            .onChange(of: password) { if isError { message = nil; isError = false } }
                     }
                     if let m = message { Text(m).font(.tako(.footnote, weight: .semibold)).foregroundStyle(isError ? p.danger : p.good) }
                     Button { Task { await submit() } } label: {
@@ -97,6 +100,10 @@ struct AccountView: View {
         switch mode { case .login: return T("login.submitLogin"); case .signup: return T("login.submitSignup"); default: return T("common.save") }
     }
 
+    private func checkNewPassword() throws {
+        if !PasswordRule.isValid(password) { throw NetError.server("weak_password") }
+    }
+
     private func submit() async {
         message = nil; isError = false
         do {
@@ -105,7 +112,7 @@ struct AccountView: View {
                 try await account.login(email: email.trimmingCharacters(in: .whitespaces), password: password)
                 await account.sync(journal: journal)
             case .signup:
-                guard password.count >= 8 else { throw NetError.server("weak_password") }
+                try checkNewPassword()
                 let sent = try await account.signup(email: email.trimmingCharacters(in: .whitespaces), name: name, password: password)
                 message = sent ? TL("Compte créé. Vérifie ta boîte mail, puis connecte-toi.", "Account created. Check your inbox, then sign in.") : TL("Compte créé. Tu peux te connecter.", "Account created. You can sign in.")
                 mode = .login
@@ -113,6 +120,7 @@ struct AccountView: View {
                 try await account.forgot(email: email.trimmingCharacters(in: .whitespaces))
                 message = T("login.resetSent")
             case .reset:
+                try checkNewPassword()
                 try await account.reset(token: token.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
                 message = TL("Mot de passe mis à jour.", "Password updated."); mode = .login
             }

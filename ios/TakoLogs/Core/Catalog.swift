@@ -95,9 +95,8 @@ struct Substance: Codable, Identifiable, Hashable {
     static func == (a: Substance, b: Substance) -> Bool { a.slug == b.slug }
     func hash(into h: inout Hasher) { h.combine(slug) }
 
-    var curve: CurveParams {
-        CurveParams.from(onsetMin: duration.onsetMin, peakMin: duration.peakMin, totalMin: duration.totalMin)
-    }
+    /// 60.0 : durées PsychonautWiki de la voie habituelle quand elles existent (sinon celles de la fiche).
+    var curve: CurveParams { curve(route: nil) }
 
     // Localisation (FR = valeurs de base, EN = surcharge quand elle existe)
     func displayName(_ l: Lang) -> String { l == .en ? (en?.name ?? name) : name }
@@ -179,7 +178,24 @@ enum Route {
     }
 
     /// Ramène n'importe quelle écriture ("snorted", "IV", "orale (séché)"…) à une route standard.
+    /// Passe 12 : résultats mémorisés (appelée pour chaque prise et chaque dose de fiche).
+    private static var memo: [String: String] = [:]
+    private static let memoLock = NSLock()
+
     static func normalize(_ raw: String, fallback: String = "Orale") -> String {
+        let id = fallback + "|" + raw
+        memoLock.lock()
+        if let hit = memo[id] { memoLock.unlock(); return hit }
+        memoLock.unlock()
+        let v = computeNormalized(raw, fallback: fallback)
+        memoLock.lock()
+        if memo.count > 2000 { memo.removeAll() }
+        memo[id] = v
+        memoLock.unlock()
+        return v
+    }
+
+    private static func computeNormalized(_ raw: String, fallback: String) -> String {
         let k = key(raw)
         if k.isEmpty { return fallback }
         if let a = alias[k] { return a }
@@ -224,6 +240,12 @@ final class Catalog: ObservableObject {
     @Published private(set) var isLoaded = false
 
     private var bySlug: [String: Substance] = [:]
+    /// Change à chaque reconstruction de l'index (clé des lignes mises en cache).
+    private(set) var version = 0
+    /// Passe 12 : textes de recherche normalisés une seule fois (avant : ~400 fiches renormalisées à chaque lettre).
+    private struct SearchKeys { var names: [String]; var aliases: [String]; var extra: String }
+    private var searchKeys: [String: SearchKeys] = [:]
+    private var searchKeysLang: Lang?
     private var byNorm: [String: Substance] = [:]
     /// Fiches du site (sans les substances personnalisées).
     private var baseSubstances: [Substance] = []
@@ -271,6 +293,8 @@ final class Catalog: ObservableObject {
             }
         }
         byNorm = map
+        searchKeys = [:]
+        version &+= 1
         findLock.lock(); findCache.removeAll(); findLock.unlock()
     }
 
@@ -310,19 +334,28 @@ final class Catalog: ObservableObject {
 
     // MARK: Recherche (scores identiques au site)
 
+    private func keys(for s: Substance) -> SearchKeys {
+        let l = L10n.shared.lang
+        if searchKeysLang != l { searchKeys = [:]; searchKeysLang = l }
+        if let k = searchKeys[s.slug] { return k }
+        let k = SearchKeys(names: [norm(s.name), norm(s.en?.name ?? "")],
+                           aliases: (s.aliases + (s.en?.aliases ?? [])).map(norm),
+                           extra: norm([s.chemicalClass, s.psychoactiveClass, categoryLabel(s.category), s.displayClass(l)].joined(separator: " ")))
+        searchKeys[s.slug] = k
+        return k
+    }
+
     private func score(_ s: Substance, _ q: String) -> Int {
         let n = q
-        let l = L10n.shared.lang
-        let names = [norm(s.name), norm(s.en?.name ?? "")]
-        let aliases = (s.aliases + (s.en?.aliases ?? [])).map(norm)
+        let k = keys(for: s)
+        let names = k.names, aliases = k.aliases
         if names.contains(n) { return 0 }
         if names.contains(where: { !$0.isEmpty && $0.hasPrefix(n) }) { return 1 }
         if aliases.contains(n) { return 2 }
         if names.contains(where: { !$0.isEmpty && $0.contains(n) }) { return 3 }
         if aliases.contains(where: { $0.hasPrefix(n) }) { return 4 }
         if aliases.contains(where: { $0.contains(n) }) { return 5 }
-        let extra = norm([s.chemicalClass, s.psychoactiveClass, categoryLabel(s.category), s.displayClass(l)].joined(separator: " "))
-        if extra.contains(n) { return 6 }
+        if k.extra.contains(n) { return 6 }
         return -1
     }
 
@@ -349,14 +382,42 @@ final class Catalog: ObservableObject {
     func doseRange(for s: Substance?, route: String, unit: String?) -> DoseRange? {
         guard let s, !s.doses.isEmpty else { return nil }
         let r = Route.normalize(route)
+        // v51.3 : à voie égale, on préfère une fourchette dont l'unité est la même OU convertible (mg ↔ g ↔ µg).
+        let compatible: (DoseRange) -> Bool = { d in unit.map { Self.convert(1, from: $0, to: d.unit) != nil } ?? true }
         return s.doses.first { Route.normalize($0.route) == r && $0.unit == unit }
+            ?? s.doses.first { Route.normalize($0.route) == r && compatible($0) }
             ?? s.doses.first { Route.normalize($0.route) == r }
             ?? s.doses.first { $0.unit == unit }
+            ?? s.doses.first(where: compatible)
             ?? s.doses.first
     }
 
+    // MARK: Unités (v51.3)
+
+    /// Facteur vers le mg pour les unités de masse ; nil pour les autres (verre, mL, bouffée…).
+    static func massFactor(_ unit: String) -> Double? {
+        switch unit.trimmingCharacters(in: .whitespaces).lowercased() {
+        case "µg", "μg", "ug", "mcg", "microgramme", "microgrammes": return 0.001
+        case "mg", "milligramme", "milligrammes": return 1
+        case "g", "gramme", "grammes": return 1000
+        case "kg": return 1_000_000
+        default: return nil
+        }
+    }
+
+    /// Convertit une dose d'une unité à l'autre (nil si les unités ne sont pas comparables).
+    static func convert(_ dose: Double, from: String, to: String) -> Double? {
+        let a = from.trimmingCharacters(in: .whitespaces).lowercased(), b = to.trimmingCharacters(in: .whitespaces).lowercased()
+        if a == b || a.isEmpty || b.isEmpty { return dose }
+        guard let fa = Self.massFactor(a), let fb = Self.massFactor(b) else { return nil }
+        return dose * fa / fb
+    }
+
+    /// Dose exprimée dans l'unité de sa fourchette (nil si non convertible).
+    private func doseIn(_ r: DoseRange, dose: Double, unit: String) -> Double? { Self.convert(dose, from: unit, to: r.unit) }
+
     func doseLevel(_ s: Substance?, dose: Double?, unit: String, route: String) -> DoseLevel? {
-        guard let dose, dose > 0, let r = doseRange(for: s, route: route, unit: unit) else { return nil }
+        guard let raw = dose, raw > 0, let r = doseRange(for: s, route: route, unit: unit), let dose = doseIn(r, dose: raw, unit: unit) else { return nil }
         if dose >= r.heavy { return .heavy }
         if dose >= r.strong { return .strong }
         if dose >= r.common { return .common }
@@ -366,15 +427,48 @@ final class Catalog: ObservableObject {
     }
 
     func isHeavy(_ s: Substance?, dose: Double?, unit: String, route: String) -> Bool {
-        guard let dose, let r = doseRange(for: s, route: route, unit: unit) else { return false }
+        guard let raw = dose, let r = doseRange(for: s, route: route, unit: unit), let dose = doseIn(r, dose: raw, unit: unit) else { return false }
         return r.heavy > 0 && dose >= r.heavy
     }
 
-    /// Amplitude relative d'une prise (dose / dose lourde) — sert à pondérer la courbe.
+    /// Intensité ressentie typique d'une classe à palier égal (une dose « commune » de stimulant
+    /// se ressent plus qu'une dose « commune » d'anxiolytique). Sert à rendre les courbes comparables entre elles.
+    static func perceivedWeight(_ s: Substance?) -> Double {
+        switch s?.category ?? "" {
+        case "psychedelic", "dissociative", "empathogen", "deliriant", "stimulant": return 1.0
+        case "opioid": return 0.92
+        case "cannabinoid": return 0.85
+        case "depressant": return 0.78
+        case "medication": return 0.65
+        case "nootropic": return 0.45
+        default: return 0.75
+        }
+    }
+
+    /// Amplitude d'une prise, 0…~1.2, sur une échelle ABSOLUE (v51.3).
+    /// La dose est convertie dans l'unité de la fiche, puis placée entre les paliers
+    /// seuil 12 % · léger 30 % · commun 55 % · fort 80 % · lourd 100 % (interpolation logarithmique,
+    /// comme la perception des doses), puis pondérée par la classe de la substance.
     func amplitude(_ s: Substance?, dose: Double?, unit: String, route: String) -> Double {
-        guard let dose, dose > 0, let r = doseRange(for: s, route: route, unit: unit) else { return 0.45 }
-        let ref = [r.heavy, r.strong, r.common].first(where: { $0 > 0 }) ?? dose
-        return max(0.12, dose / ref)
+        guard let raw = dose, raw > 0, let r = doseRange(for: s, route: route, unit: unit),
+              let d = doseIn(r, dose: raw, unit: unit) else { return 0.45 * Self.perceivedWeight(s) }
+        var pts: [(dose: Double, level: Double)] = []
+        for m in [(r.threshold, 0.12), (r.light, 0.30), (r.common, 0.55), (r.strong, 0.80), (r.heavy, 1.0)]
+        where m.0 > 0 && m.0 > (pts.last?.dose ?? 0) { pts.append((m.0, m.1)) }
+        guard let first = pts.first, let last = pts.last else { return 0.45 * Self.perceivedWeight(s) }
+        var level: Double
+        if d <= first.dose {
+            level = first.level * d / first.dose
+        } else if d >= last.dose {
+            level = min(1.25, last.level + 0.2 * log2(d / last.dose))
+        } else {
+            level = first.level
+            for i in 0..<(pts.count - 1) where d >= pts[i].dose && d < pts[i + 1].dose {
+                let f = log(d / pts[i].dose) / log(pts[i + 1].dose / pts[i].dose)
+                level = pts[i].level + f * (pts[i + 1].level - pts[i].level)
+            }
+        }
+        return max(0.03, level * Self.perceivedWeight(s))
     }
 
     func curve(forName name: String) -> CurveParams {

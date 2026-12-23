@@ -2,7 +2,7 @@
 
 Suivi : « TakoLogs — Product & Development Hub » (Notion), chantier 01.
 Sauvegarde du code avant modifications : `_backups/avant-lot01-2026-12-13.tgz`.
-Statut de toutes les corrections : **À tester** (pas de compilation possible depuis l'environnement de Claude ; à valider dans Xcode et sur iPhone).
+Statut de toutes les corrections : **À tester** (pas de compilation possible depuis cet environnement ; à valider dans Xcode et sur iPhone).
 
 ## Corrections
 

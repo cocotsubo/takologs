@@ -1,6 +1,6 @@
 import SwiftUI
 
-private struct PageScroll<C: View>: View {
+struct PageScroll<C: View>: View {
     @ViewBuilder var content: () -> C
     var body: some View {
         ScrollView {
@@ -209,37 +209,7 @@ struct NeuroView: View {
 
 // MARK: - Échelle des dommages
 
-struct HarmScaleView: View {
-    @EnvironmentObject private var catalog: Catalog
-    @Environment(\.palette) private var p
-    @State private var sort = 0
-    @State private var q = ""
-
-    var body: some View {
-        let key: (Substance) -> Double = { s in
-            switch sort { case 1: return s.harm.physical; case 2: return s.harm.dependence; case 3: return s.harm.social; default: return s.harm.average }
-        }
-        let list = catalog.substances.filter { q.isEmpty || norm($0.name).contains(norm(q)) }.sorted { key($0) > key($1) }
-        PageScroll {
-            SectionHeader(kicker: T("harm.kicker"), title: T("harm.title"), subtitle: T("harm.subtitle"), icon: "chart.bar.xaxis")
-            Picker("", selection: $sort) {
-                Text(T("harm.total")).tag(0); Text(T("harm.physical")).tag(1); Text(T("harm.dependence")).tag(2); Text(T("harm.social")).tag(3)
-            }.pickerStyle(.segmented)
-            HStack { Image(systemName: "magnifyingglass").foregroundStyle(p.secondary); TextField(T("common.search"), text: $q) }
-                .padding(12).glassCard(radius: 20)
-            ForEach(list.prefix(80)) { s in
-                let v = key(s)
-                NavigationLink(value: AppPage.substance(s.slug)) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack { Text(s.name).font(.tako(.subheadline, weight: .bold)); Spacer(); Text("\(Int(v))").font(.tako(.subheadline, weight: .bold)).monospacedDigit() }
-                        ProgressBar(value: v, color: v < 25 ? p.good : (v < 50 ? p.warn : p.danger))
-                    }
-                    .padding(12).glassCard(radius: 18, interactive: true)
-                }.buttonStyle(.plain)
-            }
-        }
-    }
-}
+// HarmScaleView : voir Features/HarmCharts.swift (51.2.1)
 
 // MARK: - Histoire
 
@@ -280,8 +250,7 @@ struct HistoireDetailView: View {
                     }
                         .frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
-                Text(h.lead).font(.tako(.title3, weight: .semibold))
-                Text(h.body).font(.tako(.body))
+                HistoireBlocks(lead: h.lead, text: h.body)
                 if let facts = h.facts, !facts.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(facts, id: \.self) { f in HStack(alignment: .top) { Text("•"); Text(f).font(.tako(.callout)) } }
@@ -301,10 +270,11 @@ struct HistoireDetailView: View {
 
 struct BlogView: View {
     @Environment(\.palette) private var p
+    @ObservedObject private var feed = BlogFeed.shared
     var body: some View {
         PageScroll {
             SectionHeader(kicker: T("home.blogHome"), title: T("nav.blog"), subtitle: nil, icon: "newspaper.fill")
-            ForEach(ContentStore.shared.blog) { post in
+            ForEach(feed.posts) { post in
                 NavigationLink(value: AppPage.blogPost(post.slug)) {
                     VStack(alignment: .leading, spacing: 0) {
                         BlogCover(post: post, height: 160)
@@ -325,25 +295,32 @@ struct BlogView: View {
                 }.buttonStyle(.plain)
             }
         }
+        .refreshable { await feed.refresh(force: true) }
+        .task { await feed.refresh() }
     }
 }
 
 struct BlogPostView: View {
     let slug: String
     @Environment(\.palette) private var p
+    @ObservedObject private var feed = BlogFeed.shared
     var body: some View {
         PageScroll {
-            if let post = ContentStore.shared.blog.first(where: { $0.slug == slug }) {
+            if let post = feed.post(slug: slug) {
                 BlogCover(post: post, height: 220)
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 if let k = post.kicker { Text(k.uppercased()).font(.tako(.caption, weight: .heavy)).foregroundStyle(p.accent) }
                 Text(post.title).font(.tako(.largeTitle, weight: .bold))
-                if let lead = post.lead { Text(lead).font(.tako(.title3)).foregroundStyle(p.secondary) }
-                ForEach(post.body) { b in
-                    if let h = b.h { Text(h).font(.tako(.title3, weight: .bold)).padding(.top, 6) }
-                    if let t = b.p { Text(t).font(.tako(.body)) }
+                // 60.0 : introduction mise en avant, parties en blocs numérotés, citation en encadré
+                if let html = post.html, !html.isEmpty {
+                    if let m = post.minutes {
+                        Label(TL("\(m) min de lecture", "\(m) min read"), systemImage: "clock").font(.tako(.caption, weight: .semibold)).foregroundStyle(p.secondary)
+                    }
+                    BlogHTMLView(html: html)
+                } else {
+                    ArticleBlocks(post: post)
                 }
-                if let q = post.quote { Text("« \(q) »").font(.tako(.title3).italic()).padding(16).glassCard() }
+                BlogShareRow(post: post)
             }
         }
     }
@@ -448,5 +425,49 @@ struct LabsView: View {
                 }.padding(14).frame(maxWidth: .infinity, alignment: .leading).glassCard()
             }
         }
+    }
+}
+
+
+// MARK: - 51.4 : partage d'un article
+
+struct BlogShareRow: View {
+    let post: BlogPost
+    @Environment(\.palette) private var p
+    @Environment(\.openURL) private var openURL
+
+    private var links: [(String, String, Color)] {
+        let u = post.webURL.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let t = post.title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return [("WhatsApp", "https://wa.me/?text=\(t)%20\(u)", Color(red: 0.15, green: 0.83, blue: 0.4)),
+                ("Snapchat", "https://www.snapchat.com/share?link=\(u)", Color(red: 1, green: 0.95, blue: 0)),
+                ("X", "https://twitter.com/intent/tweet?text=\(t)&url=\(u)", .black),
+                ("Telegram", "https://t.me/share/url?url=\(u)&text=\(t)", Color(red: 0.16, green: 0.67, blue: 0.93)),
+                ("Bluesky", "https://bsky.app/intent/compose?text=\(t)%20\(u)", Color(red: 0.07, green: 0.52, blue: 1)),
+                ("Facebook", "https://www.facebook.com/sharer/sharer.php?u=\(u)", Color(red: 0.09, green: 0.47, blue: 0.95))]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(TL("📤 Partage cet article : ça peut aider un·e pote.", "📤 Share this article: it might help a friend."))
+                .font(.tako(.subheadline, weight: .bold))
+            ShareLink(item: post.webURL, subject: Text(post.title), message: Text(post.lead ?? post.title)) {
+                Label(TL("Partager…", "Share…"), systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            FlowLayout(spacing: 8) {
+                ForEach(links, id: \.0) { l in
+                    Button { if let u = URL(string: l.1) { openURL(u) } } label: {
+                        Text(l.0).font(.tako(.caption, weight: .bold))
+                            .foregroundStyle(l.0 == "Snapchat" ? Color.black : Color.white)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(l.2, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(14).glassCard()
+        .padding(.top, 8)
     }
 }

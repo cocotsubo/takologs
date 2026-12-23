@@ -9,12 +9,18 @@ struct SessionLiveActivity: Widget {
         ActivityConfiguration(for: TakoSessionAttributes.self) { context in
             LockScreenSessionView(state: context.state)
                 .font(TakoFonts.body(13))
-                .activityBackgroundTint(Color.black.opacity(0.42))
+                .background {
+                    if let l = WidgetSkin.leather(context.state.skin) { LeatherSkinView(l, cornerRadius: 24, inset: 6) }
+                    else if let cols = WidgetSkin.gradient(context.state.skinColors) {
+                        LinearGradient(colors: cols.map { $0.opacity(0.92) }, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
+                }
+                .activityBackgroundTint(WidgetSkin.leather(context.state.skin).map { $0.bottom } ?? Color.black.opacity(0.42))
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(URL(string: "takologs://session"))
         } dynamicIsland: { context in
             let s = context.state
-            let accent = TakoColor.accent(hue: s.hue, dark: true)
+            let accent = WidgetSkin.accent(hex: s.accentHex, hue: s.hue, dark: true)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     EmojiBadge(emojis: s.emojis, accent: accent, size: 44)
@@ -46,14 +52,15 @@ struct SessionLiveActivity: Widget {
                     .padding(.top, 6)
                 }
             } compactLeading: {
-                Text(firstEmoji(s.emojis)).font(.callout).padding(.leading, 2)
+                if s.emojis.isEmpty { TakoLogoGlyph(size: 16).foregroundStyle(accent).padding(.leading, 2) }
+                else { Text(firstEmoji(s.emojis)).font(.callout).padding(.leading, 2) }
             } compactTrailing: {
                 Text(timerInterval: remainingRange(s.end), countsDown: true)
                     .font(TakoFonts.body(12, weight: .semibold).monospacedDigit())
                     .frame(maxWidth: 48)
                     .foregroundStyle(accent)
             } minimal: {
-                Text(firstEmoji(s.emojis)).font(.caption)
+                if s.emojis.isEmpty { TakoLogoGlyph(size: 14).foregroundStyle(accent) } else { Text(firstEmoji(s.emojis)).font(.caption) }
             }
             .keylineTint(accent)
             .widgetURL(URL(string: "takologs://session"))
@@ -69,7 +76,7 @@ private func remainingRange(_ end: Date) -> ClosedRange<Date> {
 }
 
 private func firstEmoji(_ s: String) -> String {
-    guard let c = s.first else { return "🐙" }
+    guard let c = s.first else { return "" }
     return String(c)
 }
 
@@ -78,10 +85,10 @@ private struct EmojiBadge: View {
     let accent: Color
     var size: CGFloat
     var body: some View {
-        Text(emojis.isEmpty ? "🐙" : String(emojis.prefix(2)))
-            .font(.system(size: size * 0.48))
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
+        Group {
+            if emojis.isEmpty { TakoLogoGlyph(size: size * 0.55).foregroundStyle(accent) }
+            else { Text(String(emojis.prefix(2))).font(.system(size: size * 0.48)).lineLimit(1).minimumScaleFactor(0.5) }
+        }
             .frame(width: size, height: size)
             .background(accent.opacity(0.22), in: Circle())
     }
@@ -163,7 +170,7 @@ private struct LockScreenSessionView: View {
     let state: TakoSessionAttributes.ContentState
 
     var body: some View {
-        let accent = TakoColor.accent(hue: state.hue, dark: true)
+        let accent = WidgetSkin.accent(hex: state.accentHex, hue: state.hue, dark: true)
         let pts = state.music == 2 ? CurveDance.apply(state.points, levels: state.levels, phase: state.nowFraction * 40) : state.points
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {

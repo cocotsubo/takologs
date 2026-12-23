@@ -45,6 +45,8 @@ enum NotifyKind: String, CaseIterable {
     case onset, peak, offset, care, hydrate, idle, mix, lab, drive, rest, sitter, redose
     /// Lot 06 : rappel régulier d'écrire une note, et rappel de « faire un point » au pic.
     case notes, checkin
+    /// 51.4 : BPM élevés, mise à jour, stories récap, analyse de produits, musique.
+    case heart, update, story, testing, music
 
     var prefKey: String {
         switch self {
@@ -62,6 +64,11 @@ enum NotifyKind: String, CaseIterable {
         case .redose: return "notify.prefRedose"
         case .notes: return "notify.prefNotes"
         case .checkin: return "notify.prefCheckin"
+        case .heart: return "notify.prefHeart"
+        case .update: return "notify.prefUpdate"
+        case .story: return "notify.prefStory"
+        case .testing: return "notify.prefTesting"
+        case .music: return "notify.prefMusic"
         }
     }
 }
@@ -130,6 +137,23 @@ final class NotificationPlanner: NSObject, ObservableObject {
         try? await center.add(req)
     }
 
+    // MARK: Notifications urgentes (51.2.1)
+
+    /// Alertes de sécurité qui doivent passer les modes Concentration quand l'option est activée.
+    static let urgentKinds = ["mix", "lab", "redose", "sitter", "drive", "heart"]
+
+    static func upgraded(_ level: UNNotificationInterruptionLevel, id: String) -> UNNotificationInterruptionLevel {
+        guard AppSettings.shared.v.urgentNotifications, level != .passive else { return level }
+        let parts = id.split(separator: "-").map(String.init)
+        return urgentKinds.contains(where: { parts.contains($0) || id == $0 }) ? .timeSensitive : level
+    }
+
+    /// Active les notifications urgentes (demande l'autorisation si besoin).
+    func enableUrgent() async {
+        if !authorized { await enable() }
+        AppSettings.shared.v.urgentNotifications = authorized
+    }
+
     // MARK: Planification
 
     private var fired: Set<String> {
@@ -143,7 +167,9 @@ final class NotificationPlanner: NSObject, ObservableObject {
         content.title = hide ? "TakoLogs" : title
         content.body = hide ? TL("Nouveau rappel.", "New reminder.") : body
         content.sound = .default
-        content.interruptionLevel = level
+        content.interruptionLevel = Self.upgraded(level, id: id)
+        let parts = id.split(separator: "-")
+        if parts.count > 2 { content.userInfo = ["kind": String(parts[2])] }
         let interval = max(1, date.timeIntervalSinceNow)
         let req = UNNotificationRequest(identifier: id, content: content,
                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false))
@@ -163,24 +189,29 @@ final class NotificationPlanner: NSObject, ObservableObject {
         // Phase par prise (montée / pic / descente), pour les prises des 24 dernières heures.
         let recent = Array(journal.recentIngestions(since: now.addingTimeInterval(-24 * 3600)))
         for ing in recent {
-            let p = catalog.find(name: ing.substanceName)?.curve ?? .fallback
+            let p = ing.curveParams(catalog.find(name: ing.substanceName))
             let t0 = ing.ingestionTime
             let phases: [(NotifyKind, Double, String, String)] = [
                 (.onset, p.onset, "notify.onset", "notify.onsetBody"),
                 (.peak, p.peakStart, "notify.peak", "notify.peakBody"),
                 (.offset, p.peakEnd, "notify.offset", "notify.offsetBody"),
             ]
+            let args = ["name": ing.substanceName, "dename": Self.deDu(ing.substanceName)]
             for (kind, minutes, titleKey, bodyKey) in phases where isOn(kind) {
-                let at = t0.addingTimeInterval(minutes * 60)
+                // La montée est annoncée comme « imminente » : quelques minutes avant.
+                let lead: Double = kind == .onset ? min(5, minutes / 3) : 0
+                let at = t0.addingTimeInterval((minutes - lead) * 60)
                 if at > now.addingTimeInterval(2) {
                     schedule(id: "tako-plan-\(kind.rawValue)-\(ing.id)", at: at,
-                             title: T(titleKey, ["name": ing.substanceName]),
-                             body: T(bodyKey, ["time": timeFmt(at)]))
+                             title: T(titleKey, args),
+                             body: T(bodyKey, args.merging(["time": timeFmt(at)]) { a, _ in a }))
                 }
             }
         }
 
-        guard let live = journal.liveSession(now: now, catalog: catalog) else { return }
+        checkUpdate()
+        scheduleWeeklyStory()
+        guard let live = journal.liveSession(now: now, catalog: catalog) else { stopHeartWatch(); return }
         let ings = live.experience.sortedIngestions
         let eid = live.experience.id
         let lastIngestion = ings.map(\.ingestionTime).max() ?? now
@@ -229,7 +260,7 @@ final class NotificationPlanner: NSObject, ObservableObject {
         }
         // Lot 06 : « Faire un point » au début du pic estimé de la dernière prise.
         if isOn(.checkin), let last = ings.max(by: { $0.ingestionTime < $1.ingestionTime }) {
-            let peak = (catalog.find(name: last.substanceName)?.curve.peakStart ?? 60) * 60
+            let peak = last.curveParams(catalog.find(name: last.substanceName)).peakStart * 60
             let at = last.ingestionTime.addingTimeInterval(peak)
             if at > now.addingTimeInterval(2) {
                 schedule(id: "tako-plan-checkin-\(eid)-\(last.id)", at: at, title: TL("🫶 Faire un point ?", "🫶 Check in?"),
@@ -245,28 +276,56 @@ final class NotificationPlanner: NSObject, ObservableObject {
         }
         // Trip-sitter : psychédélique / dissociatif au moment de la montée.
         if isOn(.sitter), let first = ings.first(where: { ["psychedelic", "dissociative"].contains(catalog.find(name: $0.substanceName)?.category ?? "") }) {
-            let onset = (catalog.find(name: first.substanceName)?.curve.onset ?? 30) * 60
+            let onset = first.curveParams(catalog.find(name: first.substanceName)).onset * 60
             let at = max(first.ingestionTime.addingTimeInterval(onset), now.addingTimeInterval(2))
             if first.ingestionTime.addingTimeInterval(onset) > now.addingTimeInterval(-600) {
                 schedule(id: "tako-plan-sitter-\(eid)", at: at, title: T("notify.sitter"), body: T("notify.sitterBody"))
             }
         }
-        // Redose trop tôt : deux prises de la même substance avant le début du pic.
+        // Redose avant la fin des effets de la prise précédente (même substance).
         if isOn(.redose) {
             let groups = Dictionary(grouping: ings, by: { $0.substanceName.lowercased() })
             for (key, list) in groups where list.count >= 2 {
                 let s = list.sorted { $0.ingestionTime < $1.ingestionTime }
                 let last = s[s.count - 1], prev = s[s.count - 2]
-                let peak = (catalog.find(name: last.substanceName)?.curve.peakStart ?? 60) * 60
-                if last.ingestionTime.timeIntervalSince(prev.ingestionTime) <= peak {
+                let total = prev.curveParams(catalog.find(name: prev.substanceName)).total * 60
+                let sameVape = last.vapeTag != nil && last.vapeTag == prev.vapeTag
+                if !sameVape, last.ingestionTime.timeIntervalSince(prev.ingestionTime) < total {
                     let id = "redose-\(eid)-\(key)-\(s.count)"
                     if !fired.contains(id) {
                         fired.insert(id)
-                        inform(id: id, title: T("notify.redose", ["name": last.substanceName]), body: T("notify.redoseBody", ["name": last.substanceName]), kind: "care")
+                        inform(id: id, title: T("notify.redose", ["name": last.substanceName]), body: T("notify.redoseBody", ["name": last.substanceName]), kind: "redose")
                     }
                 }
             }
         }
+        // 51.4 : story récap le lendemain matin de la session.
+        if isOn(.story) {
+            let at = Self.nextMorning(after: sessionEnd.addingTimeInterval(3600))
+            schedule(id: "tako-plan-story-\(eid)", at: at, title: T("notify.story"), body: T("notify.storyBody"), level: .passive)
+        }
+        // 51.4 : proposer d'enregistrer une musique 20 min après le début, si aucune n'est enregistrée.
+        if isOn(.music), live.experience.tracks.isEmpty, let first = ings.first?.ingestionTime {
+            let at = first.addingTimeInterval(20 * 60)
+            if at > now.addingTimeInterval(2), at < sessionEnd {
+                schedule(id: "tako-plan-music-\(eid)", at: at, title: T("notify.music"), body: T("notify.musicBody"), level: .passive)
+            }
+        }
+        // 51.4 : proposer une analyse du produit (une fois par substance et par semaine).
+        if isOn(.testing) {
+            let week = Calendar.current.component(.weekOfYear, from: now)
+            let testable: Set<String> = ["stimulant", "empathogen", "psychedelic", "opioid", "dissociative"]
+            for ing in ings where testable.contains(catalog.find(name: ing.substanceName)?.category ?? "")
+                && now.timeIntervalSince(ing.ingestionTime) < 6 * 3600 {
+                let id = "testing-\(ing.substanceName.lowercased())-\(week)"
+                if !fired.contains(id) {
+                    fired.insert(id)
+                    inform(id: id, title: T("notify.testing"), body: T("notify.testingBody", ["name": ing.substanceName, "dename": Self.deDu(ing.substanceName)]), kind: "testing")
+                }
+            }
+        }
+        // 51.4 : surveillance de la fréquence cardiaque pendant la session.
+        if isOn(.heart) { startHeartWatch(until: sessionEnd.addingTimeInterval(2 * 3600), eid: eid) } else { stopHeartWatch() }
         // Mélange dangereux.
         if isOn(.mix) {
             let danger = catalog.interactions(among: ings.map(\.substanceName)).filter { $0.i.level == .dangerous }
@@ -294,13 +353,103 @@ final class NotificationPlanner: NSObject, ObservableObject {
         }
     }
 
+    // MARK: 51.4 — BPM, mise à jour, stories
+
+    /// Seuil d'alerte de fréquence cardiaque (BPM au repos sous produit).
+    static var heartThreshold: Int {
+        let v = UserDefaults.standard.integer(forKey: "takologs-heart-threshold")
+        return v == 0 ? 120 : v
+    }
+    private var heartTask: Task<Void, Never>?
+
+    /// Toutes les 2 min tant que la session est en cours : lit la dernière FC de l'Apple Watch (via Santé).
+    private func startHeartWatch(until end: Date, eid: String) {
+        guard heartTask == nil else { return }
+        heartTask = Task { [weak self] in
+            while !Task.isCancelled, Date() < end {
+                await self?.checkHeart(eid: eid)
+                try? await Task.sleep(nanoseconds: 120 * 1_000_000_000)
+            }
+            await MainActor.run { self?.heartTask = nil }
+        }
+    }
+    private func stopHeartWatch() { heartTask?.cancel(); heartTask = nil }
+
+    func checkHeart(eid: String) async {
+        guard enabled, authorized, isOn(.heart) else { return }
+        let pts = await HealthService.shared.heartRate(from: Date().addingTimeInterval(-600), to: Date())
+        // Deux tranches de 5 min au-dessus du seuil, ou une seule nettement au-dessus.
+        let last = pts.suffix(2).map(\.bpm)
+        guard let bpm = last.last else { return }
+        let high = (last.count == 2 && last.allSatisfy { $0 >= Self.heartThreshold }) || bpm >= Self.heartThreshold + 20
+        guard high else { return }
+        let id = "heart-\(eid)-\(Int(Date().timeIntervalSince1970 / 1800))"   // au plus une alerte par demi-heure
+        guard !fired.contains(id) else { return }
+        fired.insert(id)
+        inform(id: id, title: T("notify.heart", ["bpm": "\(bpm)"]), body: T("notify.heartBody", ["bpm": "\(bpm)"]), kind: "heart")
+    }
+
+    /// Notification « mise à jour arrivée » au premier lancement d'une nouvelle version.
+    private func checkUpdate() {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let key = "takologs-notified-version"
+        let old = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.set(v, forKey: key)
+        // Utilisateur existant qui passe pour la première fois par ce code : c'est aussi une mise à jour.
+        let previous = old ?? (UserDefaults.standard.bool(forKey: "takologs-notify-test-sent") ? "" : nil)
+        guard let previous, previous != v, isOn(.update) else { return }
+        inform(id: "update-\(v)", title: T("notify.update"), body: T("notify.updateBody", ["version": v]), kind: "update")
+    }
+
+    /// Récap hebdomadaire des stories : chaque dimanche à 18 h 40.
+    private func scheduleWeeklyStory() {
+        guard isOn(.story) else {
+            center.removePendingNotificationRequests(withIdentifiers: ["tako-story-weekly"]); return
+        }
+        let content = UNMutableNotificationContent()
+        let hide = AppLock.shared.prefs.hideNotificationContent
+        content.title = hide ? "TakoLogs" : T("notify.storyWeekly")
+        content.body = hide ? TL("Nouveau rappel.", "New reminder.") : T("notify.storyWeeklyBody")
+        content.sound = .default
+        content.interruptionLevel = .passive
+        content.userInfo = ["kind": "story"]
+        var dc = DateComponents(); dc.weekday = 1; dc.hour = 18; dc.minute = 40
+        center.add(UNNotificationRequest(identifier: "tako-story-weekly", content: content,
+                                         trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)))
+    }
+
+    static func nextMorning(after d: Date) -> Date {
+        let cal = Calendar.current
+        var c = cal.dateComponents([.year, .month, .day], from: d); c.hour = 11; c.minute = 0
+        let t = cal.date(from: c) ?? d
+        return t > d ? t : cal.date(byAdding: .day, value: 1, to: t) ?? d
+    }
+
+    /// Article contracté français : « du THC », « de la MDMA », « de l’alcool ». En anglais : le nom seul.
+    static func deDu(_ name: String) -> String {
+        guard L10n.shared.lang == .fr else { return name }
+        let n = name.trimmingCharacters(in: .whitespaces)
+        let low = n.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+        let word = low.split(whereSeparator: { $0 == " " || $0 == "(" }).first.map(String.init) ?? low
+        if let c = word.first, "aeiouyh".contains(c) { return "de l’" + n }
+        let feminine = ["mdma", "mda", "mmc", "mdpv", "dmt", "weed", "beuh", "methadone", "mephedrone", "ayahuasca",
+                        "salvia", "psilo", "kratom-", "pregabaline", "vape", "chicha", "cigarette", "biere", "vodka", "tequila"]
+        let masculine = ["seresta", "xanax", "valium", "lexomil", "tramadol", "lsd", "ghb", "gbl", "thc", "cbd", "cannabis",
+                         "tabac", "kratom", "2c-b", "poppers", "protoxyde", "joint", "vin", "rhum", "whisky", "gin", "champagne"]
+        if masculine.contains(where: { word.hasPrefix($0) }) { return "du " + n }
+        if feminine.contains(where: { word.contains($0) }) || word.hasSuffix("ine") || word.hasSuffix("one") { return "de la " + n }
+        return "du " + n
+    }
+
     /// Notification immédiate + entrée dans la boîte de réception.
     private func inform(id: String, title: String, body: String, kind: String) {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
+        let hide = AppLock.shared.prefs.hideNotificationContent
+        content.title = hide ? "TakoLogs" : title
+        content.body = hide ? TL("Nouveau rappel.", "New reminder.") : body
         content.sound = .default
-        content.interruptionLevel = .active
+        content.interruptionLevel = Self.upgraded(.active, id: kind)
+        content.userInfo = ["kind": kind]
         center.add(UNNotificationRequest(identifier: "tako-now-\(id)", content: content,
                                          trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)))
         inbox?.add(InboxItem(id: id, title: title, body: body, date: Date(), kind: kind, read: false))

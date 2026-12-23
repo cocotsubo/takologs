@@ -108,6 +108,8 @@ final class ProfileStore: ObservableObject {
 
     /// Photo de profil : recadrée en carré 512 px et stockée sur l'appareil.
     func setAvatar(_ image: UIImage?) {
+        // 51.9.4 : la photo suit côté contacts TakoApp (si « Montrer ma photo à mes contacts » est activé).
+        defer { Task { @MainActor in await SocialStore.shared.syncPhoto() } }
         guard let image else {
             try? FileManager.default.removeItem(at: Self.avatarURL)
             avatar = nil

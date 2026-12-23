@@ -196,7 +196,7 @@ struct PrivacyView: View {
 
     private var explain: some View {
         card(TL("En bref", "In short"), "info.circle.fill") {
-            point("iphone", TL("Tout reste sur ton iPhone", "Everything stays on your iPhone"),
+            point("iphone", TL("Tout reste sur ton \(TakoPlatform.device)", "Everything stays on your \(TakoPlatform.device)"),
                   TL("Journal, profil, pharmacie, photos et réglages sont stockés dans l’app, chiffrés par iOS (protection des données) dès que l’iPhone est verrouillé.",
                      "Journal, profile, pharmacy, photos and settings live in the app, encrypted by iOS (Data Protection) whenever the iPhone is locked."))
             point("person.crop.circle.badge.checkmark", TL("Compte : seulement si tu le choisis", "Account: only if you choose"),

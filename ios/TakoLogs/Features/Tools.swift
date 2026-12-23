@@ -107,7 +107,7 @@ struct AlcoolView: View {
             }
             GlassCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(String(format: "%.2f g/L", bac)).font(.tako(size: 40, weight: .bold, heading: true)).monospacedDigit()
+                    Text(String(format: "%.2f g/L", bac)).font(.tako(size: 40, weight: .bold, heading: true)).monospacedDigit().trophy(.alcoholCalc)
                     Text(bac < 0.5 ? TL("Sous le seuil légal 0,5 g/L — ça n’autorise pas de conduire.", "Under the 0.5 g/L legal limit — that does not mean it is safe to drive.")
                                     : TL("Au-dessus de 0,5 g/L. Ne conduis pas.", "Above 0.5 g/L. Do not drive."))
                         .font(.tako(.subheadline)).foregroundStyle(bac < 0.5 ? p.good : p.danger)
@@ -155,7 +155,7 @@ struct PureteView: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(String(format: TL("%.1f mg actifs", "%.1f mg active"), active)).font(.tako(size: 34, weight: .bold, heading: true)).monospacedDigit()
-                    ProgressBar(value: pc, color: p.accent)
+                    ProgressBar(value: pc, color: p.accent).trophy(.purityCalc)
                     Text(TL("Si le labo dit 64 % et le cachet pèse 250 mg, tu n’as pas 250 mg de molécule.", "If the lab says 64% and the pill weighs 250 mg, you do not have 250 mg of the molecule."))
                         .font(.tako(.caption)).foregroundStyle(p.secondary)
                 }
@@ -218,7 +218,7 @@ struct DuditView: View {
                        : (TL("Dépendance probable", "Probable dependence"), TL("Le score est dans la zone souvent associée à une dépendance. Tu n’es pas seul·e : Drogues Info Service 0 800 23 13 13, ou un CSAPA.", "The score is in the range often associated with dependence. You are not alone: Drogues Info Service 0 800 23 13 13, or a local CSAPA."), p.danger))
                 GlassCard(tint: color.opacity(0.2)) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("\(score) / 44").font(.tako(size: 36, weight: .bold, heading: true))
+                        Text("\(score) / 44").trophy(.duditDone).font(.tako(size: 36, weight: .bold, heading: true))
                         Text(title).font(.tako(.title3, weight: .bold)).foregroundStyle(color)
                         Text(desc).font(.tako(.callout))
                         Button { answers = []; started = false } label: { Text(T("dudit.again")).frame(maxWidth: .infinity) }.buttonStyle(.glass)
@@ -271,7 +271,7 @@ struct NotesView: View {
             if !e.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 items.append(NoteItem(id: e.id, expId: e.id, title: e.title, text: e.notes, date: nil))
             }
-            for n in e.timedNotes { items.append(NoteItem(id: n.id, expId: e.id, title: e.title, text: n.text, date: n.time)) }
+            for n in e.timedNotes { items.append(NoteItem(id: n.id, expId: e.id, title: n.title.isEmpty ? e.title : "\(e.title) · \(n.title)", text: n.text, date: n.time)) }
             for i in e.ingestions where !i.notes.isEmpty { items.append(NoteItem(id: i.id, expId: e.id, title: "\(e.title) · \(i.substanceName)", text: i.notes, date: i.ingestionTime)) }
         }
         return ToolScroll {

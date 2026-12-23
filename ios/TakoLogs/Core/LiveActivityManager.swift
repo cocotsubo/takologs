@@ -29,7 +29,11 @@ final class LiveActivityManager: ObservableObject {
         }
     }
 
+    #if targetEnvironment(macCatalyst)
+    var areActivitiesAvailable: Bool { false }
+    #else
     var areActivitiesAvailable: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+    #endif
 
     /// À appeler une fois au démarrage : suit le journal et rafraîchit chaque minute.
     func start(journal: JournalStore, catalog: Catalog, theme: ThemeStore) {
@@ -101,6 +105,14 @@ final class LiveActivityManager: ObservableObject {
             state.seriesPoints = top.map { $0.points.map { ($0 * 1000).rounded() / 1000 } }
             state.seriesColors = top.map { $0.color.toHex() }
         }
+        // 51.6 : habillage du thème (cuir pour Hermès / Cuir noir) et accent du thème.
+        if let f = theme?.fantasyTheme {
+            state.skin = f.id
+            state.accentHex = f.forceLight ? f.accentLight : f.accent
+            state.skinColors = f.widgetColors
+        }
+        // 51.9 : l'accent choisi à la main prime (Live Activity et Dynamic Island).
+        if let hex = theme?.settings.accentHex { state.accentHex = hex }
         return state
     }
 
@@ -111,6 +123,9 @@ final class LiveActivityManager: ObservableObject {
         if !fast, ProfileStore.shared.healthEnabled, Date().timeIntervalSince(bpmCache.0) > 240 {
             bpmCache = (Date(), await HealthService.shared.latestBPM())
         }
+        #if targetEnvironment(macCatalyst)
+        return
+        #else
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let now = Date()
         guard let session = journal.liveSession(now: now, catalog: catalog) else {
@@ -143,12 +158,15 @@ final class LiveActivityManager: ObservableObject {
             lastError = error.localizedDescription
             isRunning = false
         }
+        #endif
     }
 
     func endAll() async {
+        #if !targetEnvironment(macCatalyst)
         for a in Activity<TakoSessionAttributes>.activities {
             await a.end(nil, dismissalPolicy: .immediate)
         }
+        #endif
         isRunning = false
     }
 }

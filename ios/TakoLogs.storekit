@@ -1,0 +1,479 @@
+{
+  "identifier": "6F1A9C2E",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "8769626257",
+      "localizations": [
+        {
+          "description": "Débloque le thème Noël et son icône.",
+          "displayName": "Thème Noël",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Christmas theme and its icon.",
+          "displayName": "Christmas theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.noel",
+      "referenceName": "Theme Christmas",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "1404437076",
+      "localizations": [
+        {
+          "description": "Débloque le thème Amour et son icône.",
+          "displayName": "Thème Amour",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Love theme and its icon.",
+          "displayName": "Love theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.amour",
+      "referenceName": "Theme Love",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "1528123689",
+      "localizations": [
+        {
+          "description": "Débloque le thème Laboratoire et son icône.",
+          "displayName": "Thème Laboratoire",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Laboratory theme and its icon.",
+          "displayName": "Laboratory theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.labo",
+      "referenceName": "Theme Laboratory",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "1935055057",
+      "localizations": [
+        {
+          "description": "Débloque le thème Halloween et son icône.",
+          "displayName": "Thème Halloween",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Halloween theme and its icon.",
+          "displayName": "Halloween theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.halloween",
+      "referenceName": "Theme Halloween",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "2003246235",
+      "localizations": [
+        {
+          "description": "Débloque le thème Néon et son icône.",
+          "displayName": "Thème Néon",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Neon theme and its icon.",
+          "displayName": "Neon theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.neon",
+      "referenceName": "Theme Neon",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "1380633290",
+      "localizations": [
+        {
+          "description": "Débloque le thème Eden et son icône.",
+          "displayName": "Thème Eden",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Eden theme and its icon.",
+          "displayName": "Eden theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.eden",
+      "referenceName": "Theme Eden",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "4429724537",
+      "localizations": [
+        {
+          "description": "Débloque le thème Fiertés et son icône.",
+          "displayName": "Thème Fiertés",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Pride theme and its icon.",
+          "displayName": "Pride theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.pride",
+      "referenceName": "Theme Pride",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "1897500350",
+      "localizations": [
+        {
+          "description": "Débloque le thème Neige et son icône.",
+          "displayName": "Thème Neige",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Snow theme and its icon.",
+          "displayName": "Snow theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.neige",
+      "referenceName": "Theme Snow",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "2129966147",
+      "localizations": [
+        {
+          "description": "Débloque le thème Weed et son icône.",
+          "displayName": "Thème Weed",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Weed theme and its icon.",
+          "displayName": "Weed theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.weed",
+      "referenceName": "Theme Weed",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": true,
+      "internalID": "2440920037",
+      "localizations": [
+        {
+          "description": "Débloque le thème Gold et son icône.",
+          "displayName": "Thème Gold",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Gold theme and its icon.",
+          "displayName": "Gold theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.gold",
+      "referenceName": "Theme Gold",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "1949992806",
+      "localizations": [
+        {
+          "description": "Débloque le thème Galaxie et son icône.",
+          "displayName": "Thème Galaxie",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Galaxy theme and its icon.",
+          "displayName": "Galaxy theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.galaxie",
+      "referenceName": "Theme Galaxy",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "1693291560",
+      "localizations": [
+        {
+          "description": "Débloque le thème Astronaute et son icône.",
+          "displayName": "Thème Astronaute",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Astronaut theme and its icon.",
+          "displayName": "Astronaut theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.astronaute",
+      "referenceName": "Theme Astronaut",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "1675521084",
+      "localizations": [
+        {
+          "description": "Débloque le thème LSD et son icône.",
+          "displayName": "Thème LSD",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the LSD theme and its icon.",
+          "displayName": "LSD theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.lsd",
+      "referenceName": "Theme LSD",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "9440024155",
+      "localizations": [
+        {
+          "description": "Débloque le thème Cyberpunk et son icône.",
+          "displayName": "Thème Cyberpunk",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Cyberpunk theme and its icon.",
+          "displayName": "Cyberpunk theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.cyberpunk",
+      "referenceName": "Theme Cyberpunk",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "9054139766",
+      "localizations": [
+        {
+          "description": "Débloque le thème Blanc / sable et son icône.",
+          "displayName": "Thème Blanc / sable",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the White / sand theme and its icon.",
+          "displayName": "White / sand theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.sable",
+      "referenceName": "Theme White / sand",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "2358675103",
+      "localizations": [
+        {
+          "description": "Débloque le thème Feu et son icône.",
+          "displayName": "Thème Feu",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Fire theme and its icon.",
+          "displayName": "Fire theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.feu",
+      "referenceName": "Theme Fire",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "1012449026",
+      "localizations": [
+        {
+          "description": "Débloque le thème Bolide et son icône.",
+          "displayName": "Thème Bolide",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Racer theme and its icon.",
+          "displayName": "Racer theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.bolide",
+      "referenceName": "Theme Racer",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "8286627319",
+      "localizations": [
+        {
+          "description": "Débloque le thème Coucher de soleil et son icône.",
+          "displayName": "Thème Coucher de soleil",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Sunset theme and its icon.",
+          "displayName": "Sunset theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.coucher",
+      "referenceName": "Theme Sunset",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": true,
+      "internalID": "3013533694",
+      "localizations": [
+        {
+          "description": "Débloque le thème Bliss et son icône.",
+          "displayName": "Thème Bliss",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Bliss theme and its icon.",
+          "displayName": "Bliss theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.bliss",
+      "referenceName": "Theme Bliss",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "2.99",
+      "familyShareable": true,
+      "internalID": "2573568126",
+      "localizations": [
+        {
+          "description": "Débloque le thème Aero Glass et son icône.",
+          "displayName": "Thème Aero Glass",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Aero Glass theme and its icon.",
+          "displayName": "Aero Glass theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.aero",
+      "referenceName": "Theme Aero Glass",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "2.99",
+      "familyShareable": true,
+      "internalID": "2927234649",
+      "localizations": [
+        {
+          "description": "Débloque le thème Skéomorphisme et son icône.",
+          "displayName": "Thème Skéomorphisme",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Skeuomorphism theme and its icon.",
+          "displayName": "Skeuomorphism theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.skeuo",
+      "referenceName": "Theme Skeuomorphism",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "2.99",
+      "familyShareable": true,
+      "internalID": "1289275871",
+      "localizations": [
+        {
+          "description": "Débloque le thème Cuir noir et son icône.",
+          "displayName": "Thème Cuir noir",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Black leather theme and its icon.",
+          "displayName": "Black leather theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.cuirnoir",
+      "referenceName": "Theme Black leather",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "2.99",
+      "familyShareable": true,
+      "internalID": "2172370825",
+      "localizations": [
+        {
+          "description": "Débloque le thème Développeur et son icône.",
+          "displayName": "Thème Développeur",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Unlocks the Developer theme and its icon.",
+          "displayName": "Developer theme",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.takohelp.takologs.theme.developpeur",
+      "referenceName": "Theme Developer",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_applicationInternalID": "",
+    "_developerTeamID": "",
+    "_failTransactionsEnabled": false,
+    "_locale": "fr_FR",
+    "_storefront": "FRA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

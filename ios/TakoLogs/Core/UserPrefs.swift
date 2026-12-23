@@ -6,9 +6,11 @@ import SwiftUI
 @MainActor
 final class UserPrefs: ObservableObject {
     @Published var favorites: [String] { didSet { save(favorites, "takologs-favorites") } }
-    @Published var emojis: [String: String] { didSet { save(emojis, "takologs-emojis") } }
-    @Published var nicknames: [String: String] { didSet { save(nicknames, "takologs-aliases") } }
-    @Published var colors: [String: String] { didSet { save(colors, "takologs-colors") } }
+    @Published var emojis: [String: String] { didSet { version &+= 1; save(emojis, "takologs-emojis") } }
+    @Published var nicknames: [String: String] { didSet { version &+= 1; save(nicknames, "takologs-aliases") } }
+    @Published var colors: [String: String] { didSet { version &+= 1; save(colors, "takologs-colors") } }
+    /// Passe 12 : change quand un nom, un emoji ou une couleur change (clé des lignes mises en cache).
+    private(set) var version = 0
     @Published var lastDoses: [String: LastDose] { didSet { save(lastDoses, "takologs-last-doses") } }
     @Published var usage: [String: Int] { didSet { save(usage, "takologs-usage") } }
     @Published var displayName: String { didSet { UserDefaults.standard.set(displayName, forKey: "takologs-display-name") } }
@@ -44,6 +46,7 @@ final class UserPrefs: ObservableObject {
 
     func emoji(for s: Substance?, fallback: String = "💊") -> String {
         if let s, let e = emojis[s.slug], !e.isEmpty { return e }
+        if let s, let pill = PillEmoji.forMedication(s) { return pill }
         return s?.emoji ?? fallback
     }
     func name(for s: Substance) -> String {

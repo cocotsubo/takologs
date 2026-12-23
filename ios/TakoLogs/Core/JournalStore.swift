@@ -28,7 +28,8 @@ final class JournalStore: ObservableObject {
     @Published private(set) var db = JournalDB() { didSet { rebuildCaches() } }
     @Published var lastError: String?
     /// Incrémenté à chaque modification : clé légère pour les calculs mis en cache dans les vues.
-    @Published private(set) var revision = 0
+    /// (pas @Published : `db` prévient déjà les vues, deux signaux par modification doublaient les rendus.)
+    private(set) var revision = 0
 
     // Caches (le journal peut contenir des milliers de prises : on ne trie / n'aplatit qu'une fois par modification).
     private var experiencesCache: [Experience] = []
@@ -36,12 +37,28 @@ final class JournalStore: ObservableObject {
     private var indexById: [String: Int] = [:]
     private var liveCache: (date: Date, revision: Int, value: LiveSession?)?
 
+    /// Passe 12 : vrai quand la modification en cours ne touche aucune prise (titre, note, favori…) :
+    /// on évite alors de ré-aplatir et retrier des milliers de prises à chaque lettre tapée.
+    private var keepIngestionCache = false
+
+    /// Une seule écriture de `db` par action (avant : jusqu'à 4, donc 4 reconstructions de caches).
+    private func mutate(ingestionsUnchanged: Bool = false, _ body: (inout JournalDB) -> Void) {
+        var copy = db
+        body(&copy)
+        keepIngestionCache = ingestionsUnchanged
+        db = copy
+        keepIngestionCache = false
+    }
+
     private func rebuildCaches() {
         experiencesCache = db.experiences.sorted { $0.experienceDate > $1.experienceDate }
         var idx: [String: Int] = [:]
         idx.reserveCapacity(db.experiences.count)
         for (i, e) in db.experiences.enumerated() { idx[e.id] = i }
         indexById = idx
+        liveCache = nil
+        revision &+= 1
+        if keepIngestionCache { return }
         var all: [Ingestion] = []
         all.reserveCapacity(db.experiences.reduce(0) { $0 + $1.ingestions.count })
         for exp in db.experiences {
@@ -54,12 +71,13 @@ final class JournalStore: ObservableObject {
         }
         all.sort { $0.ingestionTime < $1.ingestionTime }
         ingestionsCache = all
-        liveCache = nil
-        revision &+= 1
     }
 
     private var fileURL: URL
-    private var saveTask: Task<Void, Never>?
+    /// Écritures en série, hors du fil d'affichage : une ancienne version ne peut jamais écraser une plus récente.
+    private static let ioQueue = DispatchQueue(label: "takologs.journal.io", qos: .utility)
+    private var pendingSave: DispatchWorkItem?
+    private var dirty = false
     /// Journal leurre affiché (code leurre ou secousse) : le vrai journal n'est pas chargé en mémoire.
     @Published private(set) var isDecoy = false
 
@@ -72,7 +90,30 @@ final class JournalStore: ObservableObject {
     init() {
         fileURL = Self.dir.appendingPathComponent("journal.json")
         UserDefaults.standard.set(false, forKey: "takologs-decoy-active")
+        // 51.4 : la démonstration ne survit pas à un redémarrage de l'app (on repart toujours sur le vrai journal).
+        if AppSettings.shared.v.demoMode { AppSettings.shared.v.demoMode = false }
         load()
+    }
+
+    /// 51.4 : mode démonstration (journal factice, le vrai journal n'est pas chargé). Protégé comme le journal leurre :
+    /// pas de synchronisation, pas de partage communautaire.
+    @Published private(set) var isDemo = false
+
+    func setDemo(_ on: Bool) {
+        guard on != isDemo else { return }
+        flush()
+        isDemo = on
+        isDecoy = on
+        fileURL = Self.dir.appendingPathComponent(on ? "journal-demo.json" : "journal.json")
+        db = JournalDB()
+        if on {
+            db = DemoJournal.generate()
+            rebuildTolerance()
+            dirty = true
+            flush()
+        } else {
+            load()
+        }
     }
 
     /// Bascule entre le vrai journal et le journal leurre.
@@ -87,6 +128,7 @@ final class JournalStore: ObservableObject {
         if on && db.experiences.isEmpty {
             db = DecoyJournal.generate()
             rebuildTolerance()
+            dirty = true
             flush()
         }
     }
@@ -98,30 +140,41 @@ final class JournalStore: ObservableObject {
         if let parsed = try? JSONDecoder().decode(JournalDB.self, from: data) { db = parsed }
     }
 
-    private func scheduleSave() {
-        saveTask?.cancel()
-        let snapshot = db
-        let url = fileURL
-        saveTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            if Task.isCancelled { return }
-            do {
-                let enc = JSONEncoder()
-                enc.outputFormatting = [.sortedKeys]
-                let data = try enc.encode(snapshot)
-                // Chiffré par iOS (Data Protection) tant que l'iPhone n'a pas été déverrouillé.
-                try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            } catch {
-                await MainActor.run { self?.lastError = error.localizedDescription }
-            }
-            await MainActor.run { NotificationCenter.default.post(name: .takoJournalSaved, object: nil) }
-        }
+    nonisolated private static func write(_ snapshot: JournalDB, to url: URL) throws {
+        let data = try JSONEncoder().encode(snapshot)
+        // Chiffré par iOS (Data Protection) tant que l'iPhone n'a pas été déverrouillé.
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    /// Écrit immédiatement (utile avant fermeture ou export).
+    /// Passe 12 : encodage et écriture en arrière-plan (avant : sur le fil d'affichage, d'où un blocage à chaque modification).
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        dirty = true
+        let snapshot = db, url = fileURL, rev = revision
+        let item = DispatchWorkItem { [weak self] in
+            var message: String?
+            do { try Self.write(snapshot, to: url) } catch { message = error.localizedDescription }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let message { self?.lastError = message }
+                    else if let self, self.revision == rev { self.dirty = false }
+                    NotificationCenter.default.post(name: .takoJournalSaved, object: nil)
+                }
+            }
+        }
+        pendingSave = item
+        Self.ioQueue.asyncAfter(deadline: .now() + 0.4, execute: item)
+    }
+
+    /// Écrit immédiatement (utile avant fermeture ou export). Ne fait rien si tout est déjà sur le disque.
     func flush() {
-        saveTask?.cancel()
-        if let data = try? JSONEncoder().encode(db) { try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+        guard dirty else { return }
+        pendingSave?.cancel()
+        let snapshot = db, url = fileURL
+        do {
+            try Self.ioQueue.sync { try Self.write(snapshot, to: url) }
+            dirty = false
+        } catch { lastError = error.localizedDescription }
     }
 
     // MARK: Accès
@@ -154,9 +207,12 @@ final class JournalStore: ObservableObject {
         e.modifiedAt = Date()
         if e.title.trimmingCharacters(in: .whitespaces).isEmpty { e.title = L10n.shared.longDate(e.experienceDate) }
         for i in e.ingestions.indices { e.ingestions[i].experienceId = e.id }
-        if let idx = db.experiences.firstIndex(where: { $0.id == e.id }) { db.experiences[idx] = e }
-        else { db.experiences.insert(e, at: 0) }
-        rebuildTolerance()
+        let idx = indexById[e.id]
+        let same = idx.map { db.experiences[$0].ingestions == e.ingestions } ?? e.ingestions.isEmpty
+        mutate(ingestionsUnchanged: same) { d in
+            if let idx { d.experiences[idx] = e } else { d.experiences.insert(e, at: 0) }
+            if !same { Self.rebuildTolerance(in: &d) }
+        }
         scheduleSave()
         return e
     }
@@ -164,10 +220,12 @@ final class JournalStore: ObservableObject {
     func deleteExperience(id: String) {
         // Supprime aussi les photos, vocaux et fichiers des notes de la session.
         db.experiences.first { $0.id == id }?.timedNotes.flatMap(\.attachments).forEach(NoteMedia.delete)
-        db.experiences.removeAll { $0.id == id }
-        if !db.deleted.contains(id) { db.deleted.append(id) }
-        if db.deleted.count > 5000 { db.deleted.removeFirst(db.deleted.count - 5000) }
-        rebuildTolerance()
+        mutate { d in
+            d.experiences.removeAll { $0.id == id }
+            if !d.deleted.contains(id) { d.deleted.append(id) }
+            if d.deleted.count > 5000 { d.deleted.removeFirst(d.deleted.count - 5000) }
+            Self.rebuildTolerance(in: &d)
+        }
         scheduleSave()
     }
 
@@ -177,10 +235,12 @@ final class JournalStore: ObservableObject {
         var ing = ingestion
         if let id = experienceId, let idx = db.experiences.firstIndex(where: { $0.id == id }) {
             ing.experienceId = id
-            db.experiences[idx].ingestions.append(ing)
-            db.experiences[idx].ingestions.sort { $0.ingestionTime < $1.ingestionTime }
-            db.experiences[idx].modifiedAt = Date()
-            noteTolerance(ing)
+            mutate { d in
+                d.experiences[idx].ingestions.append(ing)
+                d.experiences[idx].ingestions.sort { $0.ingestionTime < $1.ingestionTime }
+                d.experiences[idx].modifiedAt = Date()
+                Self.noteTolerance(ing, in: &d)
+            }
             scheduleSave()
             return id
         }
@@ -189,8 +249,10 @@ final class JournalStore: ObservableObject {
         e.modifiedAt = Date()
         ing.experienceId = e.id
         e.ingestions = [ing]
-        db.experiences.insert(e, at: 0)
-        noteTolerance(ing)
+        mutate { d in
+            d.experiences.insert(e, at: 0)
+            Self.noteTolerance(ing, in: &d)
+        }
         scheduleSave()
         return e.id
     }
@@ -198,10 +260,12 @@ final class JournalStore: ObservableObject {
     func update(_ ingestion: Ingestion) {
         for ei in db.experiences.indices {
             if let ii = db.experiences[ei].ingestions.firstIndex(where: { $0.id == ingestion.id }) {
-                db.experiences[ei].ingestions[ii] = ingestion
-                db.experiences[ei].ingestions.sort { $0.ingestionTime < $1.ingestionTime }
-                db.experiences[ei].modifiedAt = Date()
-                rebuildTolerance()
+                mutate { d in
+                    d.experiences[ei].ingestions[ii] = ingestion
+                    d.experiences[ei].ingestions.sort { $0.ingestionTime < $1.ingestionTime }
+                    d.experiences[ei].modifiedAt = Date()
+                    Self.rebuildTolerance(in: &d)
+                }
                 scheduleSave()
                 return
             }
@@ -209,11 +273,13 @@ final class JournalStore: ObservableObject {
     }
 
     func deleteIngestion(id: String) {
-        for ei in db.experiences.indices where db.experiences[ei].ingestions.contains(where: { $0.id == id }) {
-            db.experiences[ei].ingestions.removeAll { $0.id == id }
-            db.experiences[ei].modifiedAt = Date()
+        mutate { d in
+            for ei in d.experiences.indices where d.experiences[ei].ingestions.contains(where: { $0.id == id }) {
+                d.experiences[ei].ingestions.removeAll { $0.id == id }
+                d.experiences[ei].modifiedAt = Date()
+            }
+            Self.rebuildTolerance(in: &d)
         }
-        rebuildTolerance()
         scheduleSave()
     }
 
@@ -228,38 +294,50 @@ final class JournalStore: ObservableObject {
 
     // MARK: Tolérance
 
-    private func noteTolerance(_ ing: Ingestion) {
+    private static func noteTolerance(_ ing: Ingestion, in d: inout JournalDB) {
         let day = ISO.day(ing.ingestionTime)
-        if let i = db.tolerance.firstIndex(where: { $0.substanceName.lowercased() == ing.substanceName.lowercased() }) {
-            if day >= db.tolerance[i].lastTakenDate { db.tolerance[i].lastTakenDate = day }
+        if let i = d.tolerance.firstIndex(where: { $0.substanceName.lowercased() == ing.substanceName.lowercased() }) {
+            if day >= d.tolerance[i].lastTakenDate { d.tolerance[i].lastTakenDate = day }
         } else {
-            db.tolerance.insert(ToleranceEntry(substanceName: ing.substanceName, lastTakenDate: day), at: 0)
+            d.tolerance.insert(ToleranceEntry(substanceName: ing.substanceName, lastTakenDate: day), at: 0)
         }
     }
 
-    /// Recalcule la dernière prise de chaque substance en conservant les durées de réinitialisation choisies.
     func rebuildTolerance() {
-        var latest: [String: (name: String, date: String)] = [:]
-        for ing in db.experiences.flatMap(\.ingestions) {
-            let key = ing.substanceName.trimmingCharacters(in: .whitespaces).lowercased()
-            if key.isEmpty { continue }
-            let d = ISO.day(ing.ingestionTime)
-            if latest[key] == nil || d > latest[key]!.date { latest[key] = (ing.substanceName, d) }
+        mutate(ingestionsUnchanged: true) { Self.rebuildTolerance(in: &$0) }
+    }
+
+    /// Recalcule la dernière prise de chaque substance en conservant les durées de réinitialisation choisies.
+    /// Passe 12 : compare des dates, et ne formate qu'une date par substance (avant : une par prise).
+    private static func rebuildTolerance(in d: inout JournalDB) {
+        var keyOf: [String: String] = [:]
+        var latest: [String: (name: String, date: Date)] = [:]
+        for exp in d.experiences {
+            for ing in exp.ingestions {
+                let key: String
+                if let k = keyOf[ing.substanceName] { key = k } else {
+                    key = ing.substanceName.trimmingCharacters(in: .whitespaces).lowercased()
+                    keyOf[ing.substanceName] = key
+                }
+                if key.isEmpty { continue }
+                if let l = latest[key], l.date >= ing.ingestionTime { continue }
+                latest[key] = (ing.substanceName, ing.ingestionTime)
+            }
         }
-        let existing = Dictionary(db.tolerance.map { ($0.substanceName.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+        let existing = Dictionary(d.tolerance.map { ($0.substanceName.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
         var out: [ToleranceEntry] = []
         for (key, v) in latest {
             let old = existing[key]
             out.append(ToleranceEntry(id: old?.id ?? UUID().uuidString, substanceName: old?.substanceName ?? v.name,
-                                      lastTakenDate: v.date, resetDays: old?.resetDays ?? 14))
+                                      lastTakenDate: ISO.day(v.date), resetDays: old?.resetDays ?? 14))
         }
-        out.sort { $0.lastTakenDate > $1.lastTakenDate }
-        db.tolerance = out
+        out.sort { $0.lastTakenDate == $1.lastTakenDate ? $0.substanceName < $1.substanceName : $0.lastTakenDate > $1.lastTakenDate }
+        d.tolerance = out
     }
 
     func setResetDays(id: String, days: Int) {
         if let i = db.tolerance.firstIndex(where: { $0.id == id }) {
-            db.tolerance[i].resetDays = max(1, days)
+            mutate(ingestionsUnchanged: true) { $0.tolerance[i].resetDays = max(1, days) }
             scheduleSave()
         }
     }
@@ -278,7 +356,7 @@ final class JournalStore: ObservableObject {
         var out: [ActiveIngestion] = []
         for ing in recentIngestions(since: now.addingTimeInterval(-36 * 3600)) where ing.ingestionTime <= now {
             let sub = catalog.find(name: ing.substanceName)
-            let p = sub?.curve ?? .fallback
+            let p = ing.curveParams(sub)
             guard countsForLiveCurve(sub, params: p) else { continue }
             let end = ing.ingestionTime.addingTimeInterval(p.total * 60)
             if now < end {
@@ -308,7 +386,7 @@ final class JournalStore: ObservableObject {
             .filter { now.timeIntervalSince($0.ingestionTime) < 24 * 3600 && $0.ingestionTime <= now.addingTimeInterval(60) }
             .compactMap { ing -> ActiveIngestion? in
                 let sub = catalog.find(name: ing.substanceName)
-                let p = sub?.curve ?? .fallback
+                let p = ing.curveParams(sub)
                 guard countsForLiveCurve(sub, params: p) else { return nil }
                 return ActiveIngestion(ingestion: ing, experienceId: exp.id, substance: sub, params: p,
                                        start: ing.ingestionTime, end: ing.ingestionTime.addingTimeInterval(p.total * 60))
@@ -333,6 +411,9 @@ final class JournalStore: ObservableObject {
     func exportJSON() -> Data? {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let d = try? enc.encode(db) { return d }
+        // 51.8 : une valeur non numérique (NaN, infini) dans une ancienne prise faisait échouer tout l'export.
+        enc.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "0", negativeInfinity: "0", nan: "0")
         return try? enc.encode(db)
     }
 
@@ -356,14 +437,18 @@ final class JournalStore: ObservableObject {
         let exps = try JournalImporter.parse(data)
         guard !exps.isEmpty else { throw ImportError.empty }
         var added = 0
+        var incoming: [Experience] = []
         let existingIds = Set(db.experiences.map(\.id))
         for var e in exps {
             if existingIds.contains(e.id) { e.id = UUID().uuidString }
             for i in e.ingestions.indices { e.ingestions[i].experienceId = e.id }
-            db.experiences.append(e)
+            incoming.append(e)
             added += 1
         }
-        rebuildTolerance()
+        mutate { d in
+            d.experiences.append(contentsOf: incoming)
+            Self.rebuildTolerance(in: &d)
+        }
         scheduleSave()
         return added
     }
@@ -391,9 +476,11 @@ final class JournalStore: ObservableObject {
             else { byId[r.id] = r }
         }
         for id in deleted { byId.removeValue(forKey: id) }
-        db.deleted = Array(deleted)
-        db.experiences = Array(byId.values)
-        rebuildTolerance()
+        mutate { d in
+            d.deleted = Array(deleted)
+            d.experiences = Array(byId.values)
+            Self.rebuildTolerance(in: &d)
+        }
         scheduleSave()
     }
 

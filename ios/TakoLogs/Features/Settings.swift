@@ -3,18 +3,25 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    /// 51.2.1 : l'ancien écran unique est découpé. `.customize` = Mon TakoLogs, `.settings` = Réglages, `.all` = tout (ancien lien).
+    enum Part { case all, customize, settings }
+    var part: Part = .all
     @EnvironmentObject private var theme: ThemeStore
     @EnvironmentObject private var l10n: L10n
     @EnvironmentObject private var journal: JournalStore
     @EnvironmentObject private var prefs: UserPrefs
     @EnvironmentObject private var live: LiveActivityManager
     @EnvironmentObject private var account: AccountStore
+    @EnvironmentObject private var planner: NotificationPlanner
+    @ObservedObject private var appSettings = AppSettings.shared
     @Environment(\.palette) private var p
 
     @State private var photo: PhotosPickerItem?
     @State private var showImporter = false
     @State private var importMessage: String?
     @State private var exportURL: URL?
+    @State private var exportShare: ExportShare?   // 51.8 : feuille de partage ouverte directement
+    @State private var exporting = false
     @State private var confirmErase = false
     @EnvironmentObject private var profile: ProfileStore
     @ObservedObject private var backup = BackupService.shared
@@ -26,37 +33,43 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                SectionHeader(kicker: T("profile.settingsTitle"), title: T("profile.title"), subtitle: T("profile.subtitle"), icon: "paintpalette.fill")
-                profileSection
-                NavigationLink { PrivacyView() } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "lock.shield.fill").font(.title2).foregroundStyle(p.accent)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(TL("Confidentialité et verrouillage", "Privacy & lock")).font(.tako(.headline))
-                            Text(TL("Code, \(AppLock.shared.biometryName), journal leurre, ce qui est partagé", "Passcode, \(AppLock.shared.biometryName), decoy journal, what is shared"))
-                                .font(.tako(.caption)).foregroundStyle(p.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(p.secondary)
-                    }
-                    .padding(16).glassCard(interactive: true)
+                switch part {
+                case .customize:
+                    SectionHeader(kicker: TL("Personnalisation", "Customisation"), title: TL("Mon TakoLogs", "My TakoLogs"),
+                                  subtitle: TL("Thèmes, couleurs, icône, verre, fond d’écran : l’app à ton image.", "Themes, colours, icon, glass, wallpaper: make the app yours."), icon: "paintbrush.fill")
+                    customizeSections
+                case .settings:
+                    SectionHeader(kicker: TL("Réglages", "Settings"), title: TL("Réglages", "Settings"),
+                                  subtitle: TL("Confidentialité, notifications, langue, données et fonctionnement de l’app.", "Privacy, notifications, language, data and how the app works."), icon: "gearshape.fill")
+                    settingsSections
+                case .all:
+                    SectionHeader(kicker: T("profile.settingsTitle"), title: T("profile.title"), subtitle: T("profile.subtitle"), icon: "paintpalette.fill")
+                    profileSection
+                    customizeSections
+                    settingsSections
                 }
-                .buttonStyle(.plain)
-                card(TL("Réglages avancés", "Advanced settings"), icon: "gearshape.2.fill") { AdvancedSettingsLinks() }
-                card(TL("Thèmes fantaisie", "Fun themes"), icon: "wand.and.stars") { FantasyThemePicker() }
-                themeSection
-                iconSection
-                glassSection
-                wallpaperSection
-                languageSection
-                liveSection
-                healthSection
-                dataSection
-                backupSection
-                serverSection
-                CreditsCard()
+                // 51.9.2 : revoir l'introduction du premier lancement (prénom, repères, style, TakoApp, Tako AI…).
+                Button {
+                    NotificationCenter.default.post(name: .takoReplayIntro, object: nil)
+                } label: {
+                    Label(TL("Revoir l'introduction", "Replay the introduction"), systemImage: "arrow.counterclockwise.circle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                // 51.9.1 : revoir la présentation animée de l'app.
+                Button {
+                    AppTour.replay()
+                    NotificationCenter.default.post(name: .takoReplayTour, object: nil)
+                } label: {
+                    Label(TL("Revoir la présentation de la mise à jour", "Replay the update tour"), systemImage: "play.rectangle.on.rectangle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+
+                if part != .settings {
                 Button(role: .destructive) { theme.reset() } label: { Label(T("common.reset") + " – " + T("common.theme"), systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity) }
                     .buttonStyle(.glass)
+                }
             }
             .padding(16)
             .padding(.bottom, 90)
@@ -79,6 +92,9 @@ struct SettingsView: View {
                 importMessage = T("profile.importBad")
             }
         }
+        .sheet(item: $exportShare) { item in
+            ActivityView(items: [item.url]).presentationDetents([.medium, .large]).ignoresSafeArea()
+        }
         .alert(importMessage ?? "", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
             Button("OK", role: .cancel) {}
         }
@@ -91,6 +107,78 @@ struct SettingsView: View {
                     theme.setWallpaper(img)
                 }
             }
+        }
+    }
+
+    // MARK: Groupes (51.2.1)
+
+    @ViewBuilder private var customizeSections: some View {
+        card(TL("Thèmes", "Themes"), icon: "wand.and.stars") { FantasyThemePicker() }
+        // 51.4 : couleur d'accent libre (prioritaire sur le thème) et page d'affichage complète.
+        AccentColorCard()
+        NavigationLink(value: AppPage.display) {
+            HStack(spacing: 12) {
+                Image(systemName: "textformat.size").font(.title2).foregroundStyle(p.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(TL("Affichage personnalisé", "Custom display")).font(.tako(.headline))
+                    Text(TL("Taille et graisse du texte, contraste, courbes, doses, animations, vibrations, mode démo", "Text size and weight, contrast, curves, doses, animations, haptics, demo mode"))
+                        .font(.tako(.caption)).foregroundStyle(p.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(p.secondary)
+            }
+            .padding(16).glassCard(interactive: true)
+        }
+        .buttonStyle(.plain)
+        themeSection
+        iconSection
+        glassSection
+        wallpaperSection
+        card(TL("Substances et fiches", "Substances & cards"), icon: "flask.fill") {
+            NavigationLink { SubstanceColorsView() } label: {
+                Label(TL("Couleurs et emojis des substances", "Substance colours and emojis"), systemImage: "paintpalette")
+            }
+            Toggle(TL("Les fiches teintent l’interface à la couleur de la molécule", "Cards tint the interface with the molecule colour"), isOn: $appSettings.v.substanceTint)
+            Toggle(TL("Léger clignotement sur les fiches dangereuses", "Gentle flash on dangerous cards"), isOn: $appSettings.v.dangerFlash)
+            Text(TL("Le clignotement est coupé si « Réduire les animations » est activé dans iOS.", "The flash is off when iOS “Reduce Motion” is on."))
+                .font(.tako(.caption)).foregroundStyle(p.secondary)
+        }
+        CreditsCard()
+    }
+
+    @ViewBuilder private var settingsSections: some View {
+        NavigationLink { PrivacyView() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "lock.shield.fill").font(.title2).foregroundStyle(p.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(TL("Confidentialité et verrouillage", "Privacy & lock")).font(.tako(.headline))
+                    Text(TL("Code, \(AppLock.shared.biometryName), journal leurre, ce qui est partagé", "Passcode, \(AppLock.shared.biometryName), decoy journal, what is shared"))
+                        .font(.tako(.caption)).foregroundStyle(p.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(p.secondary)
+            }
+            .padding(16).glassCard(interactive: true)
+        }
+        .buttonStyle(.plain)
+        urgentSection
+        card(TL("Réglages avancés", "Advanced settings"), icon: "gearshape.2.fill") { AdvancedSettingsLinks() }
+        languageSection
+        liveSection
+        healthSection
+        dataSection
+        backupSection
+        serverSection
+    }
+
+    private var urgentSection: some View {
+        card(TL("Notifications urgentes", "Urgent notifications"), icon: "exclamationmark.bubble.fill") {
+            Toggle(TL("Alertes de sécurité prioritaires", "Priority safety alerts"), isOn: Binding(
+                get: { appSettings.v.urgentNotifications },
+                set: { on in if on { Task { await planner.enableUrgent() } } else { appSettings.v.urgentNotifications = false } }))
+            Text(TL("Mélange dangereux, alerte labo, redose, trip-sitter et conduite passent les modes Concentration et restent affichés. Les autres rappels restent discrets.",
+                    "Dangerous mixes, lab alerts, redosing, trip-sitter and driving get through Focus modes and stay on screen. Other reminders stay quiet."))
+                .font(.tako(.caption)).foregroundStyle(p.secondary)
         }
     }
 
@@ -204,9 +292,11 @@ struct SettingsView: View {
     }
 
     private var liveSection: some View {
-        card(TL("Dynamic Island & notifications", "Dynamic Island & notifications"), icon: "capsule.portrait.fill") {
+        card(TakoPlatform.isMac ? TL("Notifications", "Notifications") : TL("Dynamic Island & notifications", "Dynamic Island & notifications"), icon: TakoPlatform.isMac ? "bell.badge.fill" : "capsule.portrait.fill") {
+            if !TakoPlatform.isMac {
             Toggle(TL("Live Activity (courbe sur l’écran verrouillé et la Dynamic Island)", "Live Activity (curve on Lock Screen and Dynamic Island)"), isOn: $live.enabled)
-            if !live.areActivitiesAvailable {
+            }
+            if !TakoPlatform.isMac && !live.areActivitiesAvailable {
                 Text(TL("Les activités en direct sont désactivées dans Réglages › TakoLogs.", "Live Activities are disabled in Settings › TakoLogs.")).font(.tako(.caption)).foregroundStyle(p.warn)
             }
             if let e = live.lastError { Text(e).font(.tako(.caption)).foregroundStyle(p.danger) }
@@ -275,7 +365,7 @@ struct SettingsView: View {
             }.buttonStyle(.glass)
             if backup.isConfigured {
                 HStack {
-                    Button { if let d = journal.exportJSON() { backup.backup(d) } } label: { Label(TL("Sauvegarder", "Back up now"), systemImage: "arrow.up.to.line").frame(maxWidth: .infinity) }
+                    Button { if !journal.isDecoy { backup.backupNow(journal.db) } } label: { Label(TL("Sauvegarder", "Back up now"), systemImage: "arrow.up.to.line").frame(maxWidth: .infinity) }
                         .buttonStyle(.glass)
                     Button { restoreAsk = true } label: { Label(TL("Restaurer", "Restore"), systemImage: "arrow.down.to.line").frame(maxWidth: .infinity) }
                         .buttonStyle(.glass)
@@ -286,7 +376,7 @@ struct SettingsView: View {
             if let e = backup.lastError { Text(e).font(.tako(.caption)).foregroundStyle(p.danger) }
         }
         .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { r in
-            if case .success(let url) = r { backup.setFolder(url); if let d = journal.exportJSON() { backup.backup(d) } }
+            if case .success(let url) = r { backup.setFolder(url); if !journal.isDecoy { backup.backupNow(journal.db) } }
         }
         .confirmationDialog(TL("Fusionner la sauvegarde avec le journal actuel ?", "Merge the backup into the current journal?"), isPresented: $restoreAsk, titleVisibility: .visible) {
             Button(TL("Fusionner", "Merge")) {
@@ -300,14 +390,19 @@ struct SettingsView: View {
             Text(T("profile.dataHint")).font(.tako(.caption)).foregroundStyle(p.secondary)
             Menu {
                 ForEach(ExportFormat.allCases) { f in
-                    Button(f.label) { exportURL = writeTemp(f.fileName, JournalExporter.data(f, journal: journal)) }
+                    Button(f.label) { export(f) }
                 }
             } label: {
-                Label(TL("Exporter le journal…", "Export journal…"), systemImage: "square.and.arrow.up").font(.tako(.footnote, weight: .bold)).frame(maxWidth: .infinity)
+                Label(exporting ? TL("Préparation…", "Preparing…") : TL("Exporter le journal…", "Export journal…"), systemImage: "square.and.arrow.up")
+                    .font(.tako(.footnote, weight: .bold)).frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass)
+            .disabled(exporting)
             if let url = exportURL {
-                ShareLink(item: url) { Label(url.lastPathComponent, systemImage: "square.and.arrow.up.fill").frame(maxWidth: .infinity) }.buttonStyle(.glassProminent)
+                Button { exportShare = ExportShare(url: url) } label: {
+                    Label(TL("Partager à nouveau : \(url.lastPathComponent)", "Share again: \(url.lastPathComponent)"), systemImage: "square.and.arrow.up.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
             }
             Button { showImporter = true } label: { Label(T("profile.import"), systemImage: "square.and.arrow.down").frame(maxWidth: .infinity) }.buttonStyle(.glass)
             Text(TL("Import accepté : TakoLogs, PsychonautWiki Journal et Piru (.json non chiffré).",
@@ -330,8 +425,8 @@ struct SettingsView: View {
                             serverURL = found
                             serverStatus = TL("✓ Serveur trouvé : \(found)", "✓ Server found: \(found)")
                         } else {
-                            serverStatus = TL("Aucun serveur TakoLogs ne répond (takologs.com, takohelp.com). Vérifie que auth-api.php est bien en ligne.",
-                                              "No TakoLogs server responds (takologs.com, takohelp.com). Check that auth-api.php is online.")
+                            serverStatus = TL("Aucun serveur TakoLogs ne répond (takologs.com). Vérifie que auth-api.php est bien en ligne.",
+                                              "No TakoLogs server responds (takologs.com). Check that auth-api.php is online.")
                         }
                     }
                 } label: { Label(TL("Détecter", "Detect"), systemImage: "antenna.radiowaves.left.and.right") }.buttonStyle(.glass)
@@ -343,10 +438,25 @@ struct SettingsView: View {
 
     // MARK: Helpers
 
-    private func writeTemp(_ name: String, _ data: Data) -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        try? data.write(to: url, options: .atomic)
-        return url
+    /// 51.8 : l'export ouvrait seulement un 2e bouton sous le menu (souvent hors écran), sans signaler d'échec.
+    /// Désormais : fichier écrit dans un dossier propre, feuille de partage ouverte tout de suite, erreur affichée.
+    private func export(_ f: ExportFormat) {
+        exporting = true
+        let data = JournalExporter.data(f, journal: journal)
+        defer { exporting = false }
+        guard !data.isEmpty else { importMessage = TL("Export impossible : le journal n'a pas pu être converti.", "Export failed: the journal could not be converted."); return }
+        do {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Exports", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(f.fileName)
+            try? FileManager.default.removeItem(at: url)
+            try data.write(to: url, options: .atomic)
+            exportURL = url
+            exportShare = ExportShare(url: url)
+            Trophies.shared.event(.export)
+        } catch {
+            importMessage = TL("Export impossible : \(error.localizedDescription)", "Export failed: \(error.localizedDescription)")
+        }
     }
 
     private func binding<V>(_ kp: WritableKeyPath<ThemeSettings, V>) -> Binding<V> {
@@ -373,3 +483,6 @@ struct SettingsView: View {
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).glassCard()
     }
 }
+
+/// 51.8 : fichier d'export à partager.
+struct ExportShare: Identifiable { var url: URL; let id = UUID() }

@@ -45,12 +45,23 @@ final class TakoNotificationDelegate: NSObject, UNUserNotificationCenterDelegate
 
     /// Page à ouvrir selon le type de notification.
     static func deepLink(requestId: String, info: [String: String]) -> URL? {
+        // 51.9.2 : lien explicite posé par la notification (messages TakoApp, demandes de contact, annonces).
+        // Avant, il était ignoré : toucher un message ouvrait l'app sans ouvrir la discussion.
+        if let link = info["link"], let u = URL(string: link), u.scheme == "takologs" { return u }
+        if let link = info["link"], let u = URL(string: link), u.scheme == "https" {
+            DispatchQueue.main.async { UIApplication.shared.open(u) }
+            return nil
+        }
         let s: String?
         switch info["kind"] {
         case "pharma", "low": s = "takologs://pharmacy"
         case "tolerance": s = "takologs://tolerance"
         case "tip", "craving": s = "takologs://tips"
         case "weekly": s = "takologs://logs"
+        case "update": s = "takologs://changelog"
+        case "story": s = "takologs://takoday"
+        case "testing": s = "takologs://labs"
+        case "heart", "music": s = "takologs://session"
         case "checkin":
             if let id = info["exp"], let enc = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
                 s = "takologs://experience?id=\(enc)"

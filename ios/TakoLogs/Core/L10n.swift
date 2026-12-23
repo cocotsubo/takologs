@@ -2,7 +2,9 @@ import Foundation
 
 enum Lang: String, CaseIterable, Codable {
     case fr, en
-    var locale: Locale { Locale(identifier: self == .fr ? "fr_FR" : "en_GB") }
+    private static let frLocale = Locale(identifier: "fr_FR")
+    private static let enLocale = Locale(identifier: "en_GB")
+    var locale: Locale { self == .fr ? Self.frLocale : Self.enLocale }
 }
 
 enum LangPref: String, CaseIterable, Codable {
@@ -17,16 +19,19 @@ final class L10n: ObservableObject {
     private static let prefKey = "takologs-lang"
 
     @Published var preference: LangPref {
-        didSet { UserDefaults.standard.set(preference.rawValue, forKey: Self.prefKey) }
+        didSet { UserDefaults.standard.set(preference.rawValue, forKey: Self.prefKey); refreshLang() }
     }
 
     private let tables: [Lang: [String: String]]
 
-    var lang: Lang {
+    /// Passe 12 : mémorisée. Avant, chaque texte affiché relisait le fuseau horaire et les langues du système.
+    private(set) var lang: Lang = .fr
+
+    private func refreshLang() {
         switch preference {
-        case .fr: return .fr
-        case .en: return .en
-        case .auto: return Self.detect()
+        case .fr: lang = .fr
+        case .en: lang = .en
+        case .auto: lang = Self.detect()
         }
     }
 
@@ -40,6 +45,15 @@ final class L10n: ObservableObject {
             return dict
         }
         tables = [.fr: load("i18n_fr"), .en: load("i18n_en")]
+        refreshLang()
+        for name in [NSLocale.currentLocaleDidChangeNotification, .NSSystemTimeZoneDidChange] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                let old = self.lang
+                self.refreshLang()
+                if self.lang != old { self.objectWillChange.send() }
+            }
+        }
     }
 
     static func detect() -> Lang {
@@ -101,3 +115,14 @@ func T(_ key: String, _ args: [String: String] = [:], n: Int? = nil) -> String {
 }
 /// Choisit entre deux textes selon la langue courante.
 func TL(_ fr: String, _ en: String) -> String { L10n.shared.lang == .fr ? fr : en }
+
+/// Appareil courant (version Mac : Mac Catalyst).
+enum TakoPlatform {
+    #if targetEnvironment(macCatalyst)
+    static let isMac = true
+    static let device = "Mac"
+    #else
+    static let isMac = false
+    static let device = "iPhone"
+    #endif
+}

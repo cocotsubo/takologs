@@ -7,8 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		2120A443C77F1680C1A0AB3A /* TakoLogsWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E58E3DE219A3A50511305417 /* TakoLogsWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		885367B167C6185CCFA90CC0 /* TakoLogsWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4768EDD3D7F58B14810FFB7E /* TakoLogsWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2120A443C77F1680C1A0AB3A /* TakoLogsWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E58E3DE219A3A50511305417 /* TakoLogsWatch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		885367B167C6185CCFA90CC0 /* TakoLogsWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4768EDD3D7F58B14810FFB7E /* TakoLogsWidgets.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -332,11 +332,13 @@
 /* Begin PBXTargetDependency section */
 		2254342BECCEAFBD04538E0A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
+			platformFilter = ios;
 			target = DB98B762FFD7DD3877EEA94A /* TakoLogsWidgets */;
 			targetProxy = 431387EB7262E1CFC79B125E /* PBXContainerItemProxy */;
 		};
 		9FE730886283D9BA51EBA8D3 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
+			platformFilter = ios;
 			target = 582F4F120F494934CCEC893D /* TakoLogsWatch */;
 			targetProxy = 726DB2C010138FC996D81E2B /* PBXContainerItemProxy */;
 		};
@@ -346,13 +348,15 @@
 		07DA1DBD6029E8DFF539BC9D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IconNight IconMono IconInk IconAurora IconOcean IconCurve IconNoel IconLove IconLab IconOLED IconHalloween IconNeon IconGalaxy IconEden";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IconNight IconMono IconInk IconAurora IconOcean IconCurve IconNoel IconLove IconLab IconOLED IconHalloween IconNeon IconGalaxy IconEden IconCamel IconSand IconGTA6 IconGold IconBreakingBad IconMatrix IconPride IconMinimal IconAstronaut IconLSD IconSnow IconWeed IconCyberpunk IconLeather IconSkeuo IconDrank IconClassic IconAero IconDune IconFire IconLeatherBlack IconRacer IconDusk IconBliss IconDeveloper IconRetro IconLeopard IconEncyclo IconArchives IconFutur";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_ENTITLEMENTS = TakoLogs/TakoLogs.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "TakoLogs/TakoLogs-Mac.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 50;
+				CURRENT_PROJECT_VERSION = 64;
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = R5RLEK7Y2X;
 				ENABLE_PREVIEWS = YES;
@@ -362,18 +366,22 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = NO;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 50.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 60.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs;
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]" = com.takohelp.takologs.mac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,6";
 			};
 			name = Release;
 		};
@@ -382,7 +390,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 50;
+				CURRENT_PROJECT_VERSION = 64;
 				DEVELOPMENT_TEAM = R5RLEK7Y2X;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -394,7 +402,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 50.0;
+				MARKETING_VERSION = 60.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -411,7 +419,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 50;
+				CURRENT_PROJECT_VERSION = 64;
 				DEVELOPMENT_TEAM = R5RLEK7Y2X;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -423,7 +431,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 50.0;
+				MARKETING_VERSION = 60.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -440,7 +448,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = TakoLogsWidgets/TakoLogsWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 50;
+				CURRENT_PROJECT_VERSION = 64;
 				DEVELOPMENT_TEAM = R5RLEK7Y2X;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TakoLogsWidgets/Info.plist;
@@ -451,7 +459,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 50.0;
+				MARKETING_VERSION = 60.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs.live;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -490,7 +498,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = TakoLogsWidgets/TakoLogsWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 50;
+				CURRENT_PROJECT_VERSION = 64;
 				DEVELOPMENT_TEAM = R5RLEK7Y2X;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TakoLogsWidgets/Info.plist;
@@ -501,7 +509,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 50.0;
+				MARKETING_VERSION = 60.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs.live;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -513,13 +521,15 @@
 		FB592862198035B2551F06D2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IconNight IconMono IconInk IconAurora IconOcean IconCurve IconNoel IconLove IconLab IconOLED IconHalloween IconNeon IconGalaxy IconEden";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IconNight IconMono IconInk IconAurora IconOcean IconCurve IconNoel IconLove IconLab IconOLED IconHalloween IconNeon IconGalaxy IconEden IconCamel IconSand IconGTA6 IconGold IconBreakingBad IconMatrix IconPride IconMinimal IconAstronaut IconLSD IconSnow IconWeed IconCyberpunk IconLeather IconSkeuo IconDrank IconClassic IconAero IconDune IconFire IconLeatherBlack IconRacer IconDusk IconBliss IconDeveloper IconRetro IconLeopard IconEncyclo IconArchives IconFutur";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_ENTITLEMENTS = TakoLogs/TakoLogs.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "TakoLogs/TakoLogs-Mac.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 50;
+				CURRENT_PROJECT_VERSION = 64;
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = R5RLEK7Y2X;
 				ENABLE_PREVIEWS = YES;
@@ -529,18 +539,22 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = NO;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 50.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 60.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.takohelp.takologs;
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]" = com.takohelp.takologs.mac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,6";
 			};
 			name = Debug;
 		};

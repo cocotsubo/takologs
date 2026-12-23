@@ -9,10 +9,12 @@ struct AddIngestionSheet: View {
     @EnvironmentObject private var journal: JournalStore
     @EnvironmentObject private var prefs: UserPrefs
     @EnvironmentObject private var profile: ProfileStore
+    @EnvironmentObject private var router: Router
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var p
 
     @State private var query = ""
+    @State private var energyPreset: EnergyDrink?   // 51.7
     @State private var picked: Substance?
     @State private var customName = ""
     @State private var route = "Orale"
@@ -20,11 +22,21 @@ struct AddIngestionSheet: View {
     @State private var unit = "mg"
     @State private var time = Date()
     @State private var notes = ""
+    // 60.0 : prise étalée dans le temps (ex. un verre de 21 h à 21 h 30)
+    @State private var spread = false
+    @State private var endTime = Date()
     @State private var targetExperience: String?   // nil = automatique
     @State private var forceNew = false
     @State private var confirmDanger = false
     @State private var started = false
     @State private var confirmDeleteIngestion = false
+    // 51.4 : associations et vape
+    // 51.5 : une seule feuille à la fois (plusieurs .sheet sur la même vue pouvaient ne pas s'ouvrir).
+    private enum Extra: Identifiable {
+        case combo(SubstanceCombo), vape, editor
+        var id: String { switch self { case .combo(let c): return "c-\(c.id)"; case .vape: return "vape"; case .editor: return "editor" } }
+    }
+    @State private var extra: Extra?
 
     private var isEditing: Bool { request.editing != nil }
     private var nameValue: String { picked?.name ?? customName.trimmingCharacters(in: .whitespaces) }
@@ -59,13 +71,25 @@ struct AddIngestionSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(T("common.cancel")) { dismiss() } }
             }
-            .task { await setup() }
+            .task {
+                await setup()
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-tlVapeAuto") { extra = .vape }
+                #endif
+            }
         }
         .alert(T("add.dangerTitle"), isPresented: $confirmDanger) {
             Button(T("add.addAnyway"), role: .destructive) { commit() }
             Button(T("common.cancel"), role: .cancel) {}
         } message: {
             Text(T("add.dangerBody"))
+        }
+        .sheet(item: $extra) { e in
+            switch e {
+            case .combo(let c): ComboAddSheet(combo: c, experienceId: request.experienceId) { finishExtra($0) }
+            case .vape: VapeSheet(experienceId: request.experienceId) { finishExtra($0) }
+            case .editor: ComboEditorSheet()
+            }
         }
     }
 
@@ -82,6 +106,25 @@ struct AddIngestionSheet: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             .padding(14).glassCard(radius: 22)
+
+            if query.isEmpty {
+                QuickHistoryStrip { s, name, dose, u, r in
+                    if let s { choose(s) } else { customName = name }
+                    route = Route.normalize(r); unit = u
+                    doseText = dose.map(fmtNumber) ?? ""
+                    Haptics.tap()
+                }
+            }
+            if query.isEmpty || "vape vapoteuse puff cigarette electronique joint association".contains(query.lowercased()) {
+                ComboStrip(onCombo: { extra = .combo($0) }, onVape: { extra = .vape }, onCreate: { extra = .editor })
+            }
+            if query.isEmpty || EnergyDrink.searchWords.contains(query.lowercased().trimmingCharacters(in: .whitespaces)) {
+                EnergyDrinkStrip { d in
+                    if let caf = catalog.substance(slug: "caffeine") ?? catalog.find(name: "Caféine") {
+                        energyPreset = d; choose(caf); route = "Orale"
+                    }
+                }
+            }
 
             if !query.isEmpty {
                 let q = query.trimmingCharacters(in: .whitespaces)
@@ -119,6 +162,10 @@ struct AddIngestionSheet: View {
         if let d = catalog.doseRange(for: s, route: route, unit: last?.unit) { unit = last?.unit ?? d.unit } else { unit = last?.unit ?? "mg" }
         if last == nil, !st.preferredUnit.isEmpty, s.doses.contains(where: { $0.unit == st.preferredUnit }) { unit = st.preferredUnit }
         if let l = last { doseText = fmtNumber(l.dose) }
+        // 60.0 : médicaments en association (Izalgi, Lamaline…) : on compte en gélules / comprimés.
+        if last == nil, s.doses.isEmpty, s.category == "medication" {
+            unit = s.summary.lowercased().contains("gélule") ? "gélule" : "comprimé"
+        }
         Haptics.tap()
     }
 
@@ -130,7 +177,7 @@ struct AddIngestionSheet: View {
         let level = catalog.doseLevel(s, dose: doseValue, unit: unit, route: route)
         let routes = (s?.doses.map { Route.normalize($0.route) } ?? []) + Route.all
         let uniqueRoutes = routes.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        let units = Array(Set((s?.doses.map(\.unit) ?? []) + ["mg", "µg", "g", "ml", "cl", "unité"])).sorted()
+        let units = Array(Set((s?.doses.map(\.unit) ?? []) + ["mg", "µg", "g", "ml", "cl", "unité", "gélule", "comprimé"])).sorted()
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -164,6 +211,17 @@ struct AddIngestionSheet: View {
                 RiskBanner(kind: pair.i.level == .dangerous ? .danger : .caution,
                            title: pair.i.level == .dangerous ? T("add.dangerWith", ["other": other]) : T("add.cautionWith", ["other": other]),
                            message: pair.i.note)
+            }
+
+            if s?.slug == "alcohol" {
+                AlcoholDrinkCard(doseText: $doseText, unit: $unit, notes: $notes)
+            }
+            if s?.slug == "caffeine" {
+                if energyPreset == nil { CoffeeCard(doseText: $doseText, unit: $unit, notes: $notes) }
+                EnergyDrinkCard(doseText: $doseText, unit: $unit, notes: $notes, preset: energyPreset)
+            }
+            if let slug = s?.slug, ["cannabis", "thc", "cannabis-oil"].contains(slug) {
+                CannabisFormCard(route: $route, notes: $notes)
             }
 
             GlassCard {
@@ -220,7 +278,29 @@ struct AddIngestionSheet: View {
 
             GlassCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    DatePicker(T("add.time"), selection: $time, in: ...Date().addingTimeInterval(3600), displayedComponents: [.date, .hourAndMinute])
+                    DatePicker(spread ? TL("Début", "Start") : T("add.time"), selection: $time, in: ...Date().addingTimeInterval(3600), displayedComponents: [.date, .hourAndMinute])
+                    // 60.0 : prise sur un intervalle (la courbe s'étale entre le début et la fin).
+                    Toggle(isOn: $spread.animation(.snappy)) {
+                        Label(TL("Prise étalée dans le temps", "Spread over time"), systemImage: "arrow.left.and.right")
+                            .font(.tako(.subheadline))
+                    }
+                    .onChange(of: spread) { _, on in if on, endTime <= time { endTime = time.addingTimeInterval(30 * 60) } }
+                    if spread {
+                        DatePicker(TL("Fin", "End"), selection: $endTime, in: time.addingTimeInterval(60)..., displayedComponents: [.date, .hourAndMinute])
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach([15, 30, 45, 60, 90, 120], id: \.self) { m in
+                                    TakoChip(text: m < 60 ? "\(m) min" : (m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60)"),
+                                             selected: abs(endTime.timeIntervalSince(time) - Double(m * 60)) < 30) {
+                                        endTime = time.addingTimeInterval(Double(m * 60))
+                                    }
+                                }
+                            }
+                        }
+                        Text(TL("Ex. un verre bu de \(L10n.shared.timeString(time)) à \(L10n.shared.timeString(endTime)) : la courbe monte plus doucement et dure plus longtemps.",
+                                "E.g. a drink from \(L10n.shared.timeString(time)) to \(L10n.shared.timeString(endTime)): the curve rises more slowly and lasts longer."))
+                            .font(.tako(.caption2)).foregroundStyle(p.secondary)
+                    }
                     TextField(T("add.notesPh"), text: $notes, axis: .vertical).lineLimit(2...5)
                         .padding(10).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
@@ -273,6 +353,7 @@ struct AddIngestionSheet: View {
             picked = catalog.find(name: e.substanceName) ?? e.slug.flatMap { catalog.substance(slug: $0) }
             if picked == nil { customName = e.substanceName }
             route = e.route; unit = e.doseUnit; time = e.ingestionTime; notes = e.notes
+            if let end = e.endTime { spread = true; endTime = end }
             if let d = e.dose { doseText = fmtNumber(d) }
             return
         }
@@ -298,19 +379,36 @@ struct AddIngestionSheet: View {
         }
     }
 
+    /// Après une association ou une vape : on ferme la feuille et on ouvre la session pour voir le résultat.
+    private func finishExtra(_ experienceId: String) {
+        dismiss()
+        guard request.experienceId == nil else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            router.tab = .logs
+            router.logsPath = NavigationPath()
+            router.logsPath.append(experienceId)
+        }
+    }
+
     private func commit() {
         let name = nameValue
         guard !name.isEmpty else { return }
         if var e = request.editing {
             e.substanceName = name; e.slug = picked?.slug; e.route = route
             e.dose = doseValue; e.doseUnit = unit; e.ingestionTime = time; e.notes = notes
+            e.endTime = spread && endTime > time ? endTime : nil
             journal.update(e)
         } else {
             let ing = Ingestion(experienceId: nil, substanceName: name, slug: picked?.slug, route: route, dose: doseValue,
-                                doseUnit: unit, color: prefs.colors[picked?.slug ?? name], ingestionTime: time, notes: notes)
+                                doseUnit: unit, color: prefs.colors[picked?.slug ?? name], ingestionTime: time, notes: notes,
+                                endTime: spread && endTime > time ? endTime : nil)
             let target: String? = forceNew ? nil : (targetExperience ?? journal.recentExperience(now: time)?.id)
             journal.add(ing, to: target)
             prefs.recordUse(ing)
+            Trophies.shared.event(.addIngestion)
+            if picked?.slug == "alcohol" { Trophies.shared.event(.alcohol) }
+            if picked?.slug == "caffeine", notes.contains(" × ") { Trophies.shared.event(.energyDrink) }
         }
         Haptics.success()
         dismiss()

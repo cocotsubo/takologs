@@ -15,14 +15,18 @@ struct ExperienceDetailView: View {
     // Lot 04 / 06 : heure choisie pour la note, édition d'une note, « Faire un point ».
     @State private var newNoteTime = Date()
     @State private var editingNote: TimedNote?
+    @State private var newRichNote: TimedNote?
     @State private var checkingIn = false
     @State private var newAttachments: [NoteAttachment] = []
     @State private var writingReport = false
     @State private var bpmText = ""
     @State private var confirmDelete = false
     @State private var sharing = false
+    @State private var sharingLive = false
+    @State private var sendingTakoApp = false   // 60.0
     @State private var pendingDelete: Ingestion?
     @EnvironmentObject private var profile: ProfileStore
+    @EnvironmentObject private var router: Router
 
     private static let shulgin: [(String, String)] = [
         ("minus", "–"), ("plusminus", "±"), ("plus", "+"), ("twoplus", "++"), ("threeplus", "+++"), ("fourplus", "++++"),
@@ -56,18 +60,44 @@ struct ExperienceDetailView: View {
                 Button { save { $0.favorite.toggle() }; Haptics.success() } label: { Image(systemName: fav ? "star.fill" : "star") }
                     .accessibilityLabel(fav ? TL("Retirer des favoris", "Remove from favorites") : TL("Ajouter aux favoris", "Add to favorites"))
             }
+            if !journal.isDecoy {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { sharingLive = true } label: { Image(systemName: "person.2.fill") }
+                        .accessibilityLabel(TL("Partager à plusieurs", "Share together"))
+                }
+                // 60.0 : envoyer la session à des contacts TakoApp (avec suggestions)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { sendingTakoApp = true } label: { Image(systemName: "paperplane") }
+                        .accessibilityLabel(TL("Envoyer sur TakoApp", "Send on TakoApp"))
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { sharing = true } label: { Image(systemName: "square.and.arrow.up") }
             }
         }
+        .sheet(isPresented: $sharingLive) { ShareWithOthersSheet(experienceId: experienceId) }
+        .sheet(isPresented: $sendingTakoApp) { TakoAppSendSessionSheet(experienceId: experienceId) }
         .sheet(isPresented: $writingReport) { ExperienceReportSheet(experienceId: experienceId) }
         .sheet(isPresented: $checkingIn) {
             CheckInSheet { text in save { $0.timedNotes.append(TimedNote(time: Date(), text: text)) } }
         }
         .sheet(item: $editingNote) { n in
-            NoteEditSheet(note: n) { updated in
+            RichNoteSheet(note: n) { updated in
                 save { e in if let i = e.timedNotes.firstIndex(where: { $0.id == updated.id }) { e.timedNotes[i] = updated } }
             }
+        }
+        #if DEBUG
+        .task {
+            if ProcessInfo.processInfo.arguments.contains("-tlNewNote") {
+                try? await Task.sleep(for: .seconds(1))
+                var n = TimedNote(time: Date(), text: "")
+                n.title = "Test"; n.background = "#C9DDF7"
+                newRichNote = n
+            }
+        }
+        #endif
+        .sheet(item: $newRichNote) { n in
+            RichNoteSheet(note: n, isNew: true) { created in save { $0.timedNotes.append(created) } }
         }
         .sheet(isPresented: $sharing) {
             if let exp = journal.experience(id: experienceId) {
@@ -76,7 +106,7 @@ struct ExperienceDetailView: View {
                 ShareExportSheet(title: exp.title, baseName: exp.title) {
                     SessionShareView(data: data, p: pal)
                 } document: {
-                    SessionShareView(data: data, p: pal, pdf: true)
+                    SessionPDFDocument(data: data, p: pal)
                 }
             }
         }
@@ -103,13 +133,25 @@ struct ExperienceDetailView: View {
     private func curve(_ exp: Experience) -> (points: [Double], start: Date, end: Date)? {
         let items: [(Ingestion, Substance?, CurveParams)] = exp.sortedIngestions.map { i in
             let s = catalog.find(name: i.substanceName)
-            return (i, s, s?.curve ?? .fallback)
+            return (i, s, i.curveParams(s))
         }
         guard let start = items.map({ $0.0.ingestionTime }).min(),
               let end = items.map({ $0.0.ingestionTime.addingTimeInterval($0.2.total * 60) }).max(), end > start else { return nil }
         let amps = CurveMath.normalize(items.map { catalog.amplitude($0.1, dose: $0.0.dose, unit: $0.0.doseUnit, route: $0.0.route) })
         let ci = zip(items, amps).map { CurveMath.Item(start: $0.0.ingestionTime, params: $0.2, amplitude: $1) }
         return (CurveMath.samples(ci, from: start, to: end, count: 96), start, end)
+    }
+
+    /// Prises tracées, avec nom et couleur, pour la lecture au doigt de la courbe (v51.3).
+    private func insightEntries(_ exp: Experience) -> [CurveInsightEntry] {
+        let ings = exp.sortedIngestions
+        let subs = ings.map { catalog.find(name: $0.substanceName) }
+        let amps = CurveMath.normalize(zip(ings, subs).map { catalog.amplitude($1, dose: $0.dose, unit: $0.doseUnit, route: $0.route) })
+        return ings.indices.map { i in
+            CurveInsightEntry(name: prefs.displayName(ings[i].substanceName, substance: subs[i]),
+                              color: prefs.color(for: ings[i], substance: subs[i], fallback: p.accent),
+                              item: CurveMath.Item(start: ings[i].ingestionTime, params: ings[i].curveParams(subs[i]), amplitude: amps[i]))
+        }
     }
 
     /// Supprime une note et ses pièces jointes.
@@ -131,29 +173,6 @@ struct ExperienceDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 TextField(T("logs.title"), text: Binding(get: { exp.title }, set: { v in save { $0.title = v } }))
                     .font(.tako(.title, weight: .bold))
-                DatePicker("", selection: Binding(get: { exp.experienceDate }, set: { v in save { $0.experienceDate = v } }))
-                    .labelsHidden()
-
-                // Lot 03 : contexte de la session (lieu, estomac).
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "mappin.and.ellipse").foregroundStyle(p.accent)
-                        TextField(TL("Lieu (facultatif)", "Place (optional)"), text: Binding(get: { exp.location }, set: { v in save { $0.location = v } }))
-                    }
-                    HStack(spacing: 8) {
-                        Image(systemName: "fork.knife").foregroundStyle(p.accent)
-                        Picker(TL("Estomac", "Stomach"), selection: Binding(get: { exp.stomach ?? "" }, set: { v in save { $0.stomach = v.isEmpty ? nil : v } })) {
-                            Text(TL("Non précisé", "Not set")).tag("")
-                            Text(TL("Ventre vide", "Empty stomach")).tag("empty")
-                            Text(TL("Ventre plein", "Full stomach")).tag("full")
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    Text(TL("Le ventre plein peut retarder et étaler la montée des prises orales. Les courbes de TakoLogs n’en tiennent pas compte : ce sont des estimations générales, pas une mesure de ce qui se passe dans ton corps.",
-                            "A full stomach can delay and spread out the onset of oral doses. TakoLogs curves don’t account for it: they are general estimates, not a measure of what happens in your body."))
-                        .font(.tako(.caption2)).foregroundStyle(p.secondary)
-                }
-                .padding(14).glassCard()
 
                 if let c {
                     VStack(alignment: .leading, spacing: 8) {
@@ -167,7 +186,14 @@ struct ExperienceDetailView: View {
                                 TakoSessionCurve(combined: c.points, series: series, nowFraction: frac, showNow: Date() < c.end && Date() > c.start, accent: p.accent)
                             }
                         }
-                            .frame(height: 130)
+                            .frame(height: CGFloat(AppSettings.shared.v.curveHeight))
+                            .overlay {
+                                CurveInsightOverlay(points: c.points, start: c.start, end: c.end,
+                                                    entries: insightEntries(exp), heart: exp.heartRate)
+                            }
+                        Text(TL("Reste appuyé sur la courbe pour lire l’heure, l’intensité, le stade de chaque substance et tes BPM.",
+                                "Press and hold the curve to read the time, intensity, each substance’s stage and your BPM."))
+                            .font(.tako(.caption2)).foregroundStyle(p.secondary)
                         HStack {
                             Text(L10n.shared.dateTimeString(c.start)).font(.tako(.caption2)).foregroundStyle(p.secondary)
                             Spacer()
@@ -192,6 +218,9 @@ struct ExperienceDetailView: View {
                     .padding(14).glassCard()
                 }
 
+                // 51.4 : interactions dangereuses en cours dans la session.
+                SessionInteractionsCard(experience: exp)
+
                 // Prises
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -215,13 +244,14 @@ struct ExperienceDetailView: View {
                         HStack(spacing: 12) {
                             SubstanceBadge(emoji: prefs.emoji(for: s, name: ing.substanceName), color: prefs.color(for: ing, substance: s, fallback: p.accent), size: 38)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(prefs.displayName(ing.substanceName, substance: s)).font(.tako(.subheadline, weight: .bold))
-                                Text("\(ing.dose.map { fmtNumber($0) + " " + ing.doseUnit } ?? "–") · \(Route.label(Route.normalize(ing.route))) · \(L10n.shared.timeString(ing.ingestionTime))")
+                                Text(ing.vapeTag != nil ? "💨 Vape · " + prefs.displayName(ing.substanceName, substance: s) : prefs.displayName(ing.substanceName, substance: s))
+                                    .font(.tako(.subheadline, weight: .bold))
+                                Text("\(AppSettings.shared.v.discreetDoses ? "•••" : (ing.dose.map { fmtNumber($0) + " " + ing.doseUnit } ?? "–")) · \(Route.label(Route.normalize(ing.route))) · \(L10n.shared.timeString(ing.ingestionTime))\(ing.endTime.map { " → " + L10n.shared.timeString($0) } ?? "")")
                                     .font(.tako(.caption)).foregroundStyle(p.secondary)
                                 if !ing.notes.isEmpty { Text(ing.notes).font(.tako(.caption)).foregroundStyle(p.secondary) }
                                 // Lot 03 : estimation documentée (fiche) de la montée, du pic et de la fin.
                                 if let s, !s.duration.onsetMin.isEmpty, !s.duration.totalMin.isEmpty {
-                                    let cp = s.curve
+                                    let cp = ing.curveParams(s)
                                     let t0 = ing.ingestionTime
                                     Text(TL("Estimation (fiche) : montée vers \(L10n.shared.timeString(t0.addingTimeInterval(cp.onset * 60))), pic \(L10n.shared.timeString(t0.addingTimeInterval(cp.peakStart * 60)))–\(L10n.shared.timeString(t0.addingTimeInterval(cp.peakEnd * 60))), fin vers \(L10n.shared.timeString(t0.addingTimeInterval(cp.total * 60)))",
                                             "Estimate (card): onset around \(L10n.shared.timeString(t0.addingTimeInterval(cp.onset * 60))), peak \(L10n.shared.timeString(t0.addingTimeInterval(cp.peakStart * 60)))–\(L10n.shared.timeString(t0.addingTimeInterval(cp.peakEnd * 60))), ends around \(L10n.shared.timeString(t0.addingTimeInterval(cp.total * 60)))"))
@@ -243,8 +273,27 @@ struct ExperienceDetailView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { add.edit(ing) }
                         .contextMenu {
+                            // 51.4 : appui prolongé (3D Touch) : aperçu de la courbe + actions.
+                            if let s {
+                                Button { router.open(.substance(s.slug)) } label: { Label(TL("Voir la fiche", "View card"), systemImage: "doc.text.magnifyingglass") }
+                            }
+                            Button {
+                                var copy = ing; copy.id = UUID().uuidString; copy.ingestionTime = Date()
+                                _ = journal.add(copy, to: exp.id); Haptics.success()
+                            } label: { Label(TL("Dupliquer maintenant", "Duplicate now"), systemImage: "plus.square.on.square") }
+                            Button {
+                                add.requestAdd(substance: s, name: ing.substanceName, dose: ing.dose, unit: ing.doseUnit, route: ing.route, experienceId: exp.id)
+                            } label: { Label(TL("Redoser…", "Redose…"), systemImage: "arrow.clockwise") }
                             Button { add.edit(ing) } label: { Label(T("common.edit"), systemImage: "pencil") }
+                            Button {
+                                UIPasteboard.general.string = "\(ing.substanceName) · \(ing.dose.map { fmtNumber($0) + " " + ing.doseUnit } ?? "–") · \(Route.label(Route.normalize(ing.route))) · \(L10n.shared.dateTimeString(ing.ingestionTime))"
+                            } label: { Label(TL("Copier", "Copy"), systemImage: "doc.on.doc") }
+                            Divider()
                             Button(role: .destructive) { pendingDelete = ing } label: { Label(T("common.delete"), systemImage: "trash") }
+                        } preview: {
+                            IngestionPreview(ingestion: ing, substance: s, color: prefs.color(for: ing, substance: s, fallback: p.accent),
+                                             emoji: prefs.emoji(for: s, name: ing.substanceName))
+                                .environment(\.palette, p)
                         }
                     }
                     // Lot 03 : cumul par substance.
@@ -263,6 +312,31 @@ struct ExperienceDetailView: View {
                         Text(TL("Somme des doses saisies, pas une quantité présente dans le corps.", "Sum of the doses you entered, not an amount present in your body."))
                             .font(.tako(.caption2)).foregroundStyle(p.secondary)
                     }
+                }
+                .padding(14).glassCard()
+
+                // Lot 03 : contexte de la session (date, lieu, estomac). 51.3 : sous l’historique des prises.
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "calendar").foregroundStyle(p.accent)
+                        DatePicker(TL("Date", "Date"), selection: Binding(get: { exp.experienceDate }, set: { v in save { $0.experienceDate = v } }))
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "mappin.and.ellipse").foregroundStyle(p.accent)
+                        TextField(TL("Lieu (facultatif)", "Place (optional)"), text: Binding(get: { exp.location }, set: { v in save { $0.location = v } }))
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "fork.knife").foregroundStyle(p.accent)
+                        Picker(TL("Estomac", "Stomach"), selection: Binding(get: { exp.stomach ?? "" }, set: { v in save { $0.stomach = v.isEmpty ? nil : v } })) {
+                            Text(TL("Non précisé", "Not set")).tag("")
+                            Text(TL("Ventre vide", "Empty stomach")).tag("empty")
+                            Text(TL("Ventre plein", "Full stomach")).tag("full")
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    Text(TL("Le ventre plein peut retarder et étaler la montée des prises orales. Les courbes de TakoLogs n’en tiennent pas compte : ce sont des estimations générales, pas une mesure de ce qui se passe dans ton corps.",
+                            "A full stomach can delay and spread out the onset of oral doses. TakoLogs curves don’t account for it: they are general estimates, not a measure of what happens in your body."))
+                        .font(.tako(.caption2)).foregroundStyle(p.secondary)
                 }
                 .padding(14).glassCard()
 
@@ -350,16 +424,15 @@ struct ExperienceDetailView: View {
                     HStack {
                         Text(T("nav.notes")).font(.tako(.headline))
                         Spacer()
+                        Button { newRichNote = TimedNote(time: Date(), text: "") } label: { Label(TL("Note", "Note"), systemImage: "square.and.pencil") }
+                            .buttonStyle(.glass)
                         Button { checkingIn = true } label: { Label(TL("Faire un point", "Check in"), systemImage: "heart.text.square") }
                             .buttonStyle(.glass)
                     }
                     ForEach(exp.timedNotes.sorted { $0.time < $1.time }) { n in
                         HStack(alignment: .top) {
                             Text(L10n.shared.timeString(n.time)).font(.tako(.caption, weight: .bold)).foregroundStyle(p.accent).frame(width: 46, alignment: .leading)
-                            VStack(alignment: .leading, spacing: 6) {
-                                if !n.text.isEmpty { Text(n.text).font(.tako(.callout)) }
-                                if !n.attachments.isEmpty { AttachmentStrip(attachments: n.attachments) }
-                            }
+                            RichNoteCard(note: n)
                             Spacer()
                             Button { deleteNote(n) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(p.secondary) }
                                 .buttonStyle(.plain)

@@ -24,6 +24,7 @@ enum ISO {
 
     static func parse(_ s: String) -> Date? {
         if s.isEmpty { return nil }
+        if let d = fastParse(s) { return d }
         if let d = frac.date(from: s) { return d }
         if let d = plain.date(from: s) { return d }
         if let d = localFmt.date(from: String(s.prefix(16))), s.count >= 16 { return d }
@@ -31,7 +32,79 @@ enum ISO {
         if let n = Double(s) { return Date(timeIntervalSince1970: n > 1e11 ? n / 1000 : n) }
         return nil
     }
-    static func string(_ d: Date) -> String { frac.string(from: d) }
+    static func string(_ d: Date) -> String { fastString(d) }
+
+    // Passe 12 : le journal contient des milliers de dates ; ISO8601DateFormatter coûte ~20 fois plus cher que ce calcul direct.
+
+    /// « 2026-12-13T19:04:05.123Z » (UTC), même format que le site.
+    static func fastString(_ d: Date) -> String {
+        let ms = Int64((d.timeIntervalSince1970 * 1000).rounded())
+        let dayMs: Int64 = 86_400_000
+        var days = ms / dayMs, rest = ms % dayMs
+        if rest < 0 { rest += dayMs; days -= 1 }
+        // Jour civil (algorithme de Howard Hinnant).
+        let z = days + 719_468
+        let era = (z >= 0 ? z : z - 146_096) / 146_097
+        let doe = z - era * 146_097
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let day = doy - (153 * mp + 2) / 5 + 1
+        let month = mp < 10 ? mp + 3 : mp - 9
+        let year = yoe + era * 400 + (month <= 2 ? 1 : 0)
+        guard year >= 0, year <= 9999 else { return frac.string(from: d) }
+        var b = [UInt8](); b.reserveCapacity(24)
+        func put(_ v: Int64, _ n: Int) {
+            var div: Int64 = 1
+            for _ in 1..<n { div *= 10 }
+            while div > 0 { b.append(UInt8(48 + (v / div) % 10)); div /= 10 }
+        }
+        put(year, 4); b.append(45); put(month, 2); b.append(45); put(day, 2); b.append(84)
+        put(rest / 3_600_000, 2); b.append(58); put(rest / 60_000 % 60, 2); b.append(58); put(rest / 1000 % 60, 2)
+        b.append(46); put(rest % 1000, 3); b.append(90)
+        return String(decoding: b, as: UTF8.self)
+    }
+
+    /// Lit uniquement « yyyy-MM-ddTHH:mm:ss[.fff](Z|±HH:mm) » ; toute autre forme passe par les formateurs classiques.
+    private static func fastParse(_ s: String) -> Date? {
+        let u = Array(s.utf8)
+        let n = u.count
+        guard n >= 20, n <= 35, u[4] == 45, u[7] == 45, u[10] == 84, u[13] == 58, u[16] == 58 else { return nil }
+        func num(_ i: Int, _ len: Int) -> Int? {
+            guard i + len <= n else { return nil }
+            var v = 0
+            for k in i..<(i + len) { let c = u[k]; guard c >= 48, c <= 57 else { return nil }; v = v * 10 + Int(c - 48) }
+            return v
+        }
+        guard let y = num(0, 4), let mo = num(5, 2), let d = num(8, 2), let h = num(11, 2), let mi = num(14, 2), let sec = num(17, 2),
+              (1...12).contains(mo), h < 24, mi < 60, sec < 60 else { return nil }
+        let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+        let lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        guard d >= 1, d <= lengths[mo - 1] else { return nil }
+        var i = 19
+        var fraction = 0.0
+        if u[i] == 46 {
+            i += 1
+            var scale = 0.1
+            let first = i
+            while i < n, u[i] >= 48, u[i] <= 57 { fraction += Double(u[i] - 48) * scale; scale /= 10; i += 1 }
+            guard i > first else { return nil }
+        }
+        guard i < n else { return nil }
+        var offset = 0
+        if u[i] == 90 { guard i == n - 1 else { return nil } }
+        else if u[i] == 43 || u[i] == 45 {
+            guard n == i + 6, u[i + 3] == 58, let oh = num(i + 1, 2), let om = num(i + 4, 2) else { return nil }
+            offset = (oh * 3600 + om * 60) * (u[i] == 43 ? 1 : -1)
+        } else { return nil }
+        let yy = mo <= 2 ? y - 1 : y
+        let era = yy / 400
+        let yoe = yy - era * 400
+        let doy = (153 * (mo > 2 ? mo - 3 : mo + 9) + 2) / 5 + d - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        let days = era * 146_097 + doe - 719_468
+        return Date(timeIntervalSince1970: Double(days * 86_400 + h * 3600 + mi * 60 + sec - offset) + fraction)
+    }
     static func day(_ d: Date) -> String { dayFmt.string(from: d) }
     static func dayDate(_ s: String) -> Date? { dayFmt.date(from: String(s.prefix(10))) }
 }
@@ -118,10 +191,12 @@ struct Ingestion: Codable, Identifiable, Hashable {
     var color: String?
     var ingestionTime: Date
     var notes: String
+    /// 60.0 : fin de la prise quand elle s'étale (ex. un verre de 21 h à 21 h 30) ; nil = prise ponctuelle.
+    var endTime: Date? = nil
 
     init(id: String = UUID().uuidString, experienceId: String? = nil, substanceName: String, slug: String? = nil,
          route: String = "Orale", dose: Double? = nil, doseUnit: String = "mg", color: String? = nil,
-         ingestionTime: Date = Date(), notes: String = "") {
+         ingestionTime: Date = Date(), notes: String = "", endTime: Date? = nil) {
         self.id = id
         self.experienceId = experienceId
         self.substanceName = substanceName
@@ -132,10 +207,11 @@ struct Ingestion: Codable, Identifiable, Hashable {
         self.color = color
         self.ingestionTime = ingestionTime
         self.notes = notes
+        self.endTime = endTime
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, experienceId, substanceName, slug, route, dose, doseUnit, color, ingestionTime, notes
+        case id, experienceId, substanceName, slug, route, dose, doseUnit, color, ingestionTime, notes, endTime
     }
 
     init(from decoder: Decoder) throws {
@@ -150,6 +226,7 @@ struct Ingestion: Codable, Identifiable, Hashable {
         color = try? c.decodeIfPresent(String.self, forKey: .color)
         ingestionTime = c.lenientDate(.ingestionTime) ?? Date()
         notes = (try? c.decodeIfPresent(String.self, forKey: .notes)) ?? ""
+        if let e = c.lenientDate(.endTime), e > ingestionTime { endTime = e }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -164,6 +241,7 @@ struct Ingestion: Codable, Identifiable, Hashable {
         try c.encodeIfPresent(color, forKey: .color)
         try c.encode(ISO.string(ingestionTime), forKey: .ingestionTime)
         try c.encode(notes, forKey: .notes)
+        if let endTime { try c.encode(ISO.string(endTime), forKey: .endTime) }
     }
 }
 
@@ -202,8 +280,14 @@ struct TimedNote: Codable, Hashable, Identifiable {
     var time: Date
     var text: String
     var attachments: [NoteAttachment] = []
+    /// 51.5 : note enrichie — titre, texte mis en forme (RTF : gras, souligné, tailles, couleurs) et couleur de fond.
+    var title: String = ""
+    var rich: Data?
+    var background: String?
+    /// 51.9.1 : thème de note repris d'un thème de l'app (dégradé + encre).
+    var theme: String?
 
-    enum CodingKeys: String, CodingKey { case id, time, text, note, attachments }
+    enum CodingKeys: String, CodingKey { case id, time, text, note, attachments, title, rich, background, theme }
     init(id: String = UUID().uuidString, time: Date = Date(), text: String) {
         self.id = id; self.time = time; self.text = text
     }
@@ -213,6 +297,10 @@ struct TimedNote: Codable, Hashable, Identifiable {
         time = c.lenientDate(.time) ?? Date()
         text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
         attachments = (try? c.decodeIfPresent([NoteAttachment].self, forKey: .attachments)) ?? []
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        rich = (try? c.decodeIfPresent(Data.self, forKey: .rich)) ?? nil
+        background = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? nil
+        theme = (try? c.decodeIfPresent(String.self, forKey: .theme)) ?? nil
     }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -220,6 +308,10 @@ struct TimedNote: Codable, Hashable, Identifiable {
         try c.encode(ISO.string(time), forKey: .time)
         try c.encode(text, forKey: .text)
         if !attachments.isEmpty { try c.encode(attachments, forKey: .attachments) }
+        if !title.isEmpty { try c.encode(title, forKey: .title) }
+        if let rich { try c.encode(rich, forKey: .rich) }
+        if let background { try c.encode(background, forKey: .background) }
+        if let theme { try c.encode(theme, forKey: .theme) }
     }
 }
 

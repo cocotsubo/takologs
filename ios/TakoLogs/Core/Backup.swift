@@ -49,30 +49,81 @@ final class BackupService: ObservableObject {
         return url
     }
 
-    /// Écrit `TakoLogs-sauvegarde.json` (et une copie datée par jour, 14 gardées).
-    func backup(_ data: Data) {
-        guard let folder = resolveFolder() else { return }
-        let ok = folder.startAccessingSecurityScopedResource()
-        defer { if ok { folder.stopAccessingSecurityScopedResource() } }
-        let coord = NSFileCoordinator()
-        var err: NSError?
-        coord.coordinate(writingItemAt: folder, options: [], error: &err) { dir in
-            do {
-                try data.write(to: dir.appendingPathComponent("TakoLogs-sauvegarde.json"), options: .atomic)
-                let daily = dir.appendingPathComponent("Historique", isDirectory: true)
-                try? FileManager.default.createDirectory(at: daily, withIntermediateDirectories: true)
-                try data.write(to: daily.appendingPathComponent("TakoLogs-\(ISO.day(Date())).json"), options: .atomic)
-                let old = ((try? FileManager.default.contentsOfDirectory(at: daily, includingPropertiesForKeys: nil)) ?? [])
-                    .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
-                for f in old.dropFirst(14) { try? FileManager.default.removeItem(at: f) }
-                lastBackup = Date()
-                UserDefaults.standard.set(lastBackup!.timeIntervalSince1970, forKey: "takologs-last-backup")
-                lastError = nil
-            } catch {
-                lastError = error.localizedDescription
-            }
+    private var pending: Task<Void, Never>?
+    private var pendingDB: JournalDB?
+
+    /// Passe 12 : regroupe les modifications rapprochées, puis encode et écrit en arrière-plan.
+    /// (Avant : tout le journal était encodé et copié dans iCloud Drive sur le fil d'affichage, à chaque modification.)
+    func schedule(_ db: JournalDB) {
+        guard isConfigured else { return }
+        pendingDB = db
+        pending?.cancel()
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if Task.isCancelled { return }
+            await self?.runPending()
         }
-        if let err { lastError = err.localizedDescription }
+    }
+
+    /// Bouton « Sauvegarder » : sans attendre.
+    func backupNow(_ db: JournalDB) {
+        pending?.cancel()
+        pendingDB = db
+        Task { await runPending() }
+    }
+
+    /// App mise en arrière-plan : écrit tout de suite ce qui attendait.
+    func finishPending() {
+        guard pendingDB != nil else { return }
+        pending?.cancel()
+        var bg = UIBackgroundTaskIdentifier.invalid
+        bg = UIApplication.shared.beginBackgroundTask {
+            MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(bg); bg = .invalid }
+        }
+        Task {
+            await runPending()
+            if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
+        }
+    }
+
+    private func runPending() async {
+        guard let db = pendingDB, let folder = resolveFolder() else { return }
+        pendingDB = nil
+        let error = await Self.writer.write(db, to: folder)
+        lastError = error
+        if error == nil {
+            let now = Date()
+            lastBackup = now
+            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "takologs-last-backup")
+        }
+    }
+
+    private static let writer = Writer()
+
+    /// Une écriture à la fois : `TakoLogs-sauvegarde.json` + une copie datée par jour (14 gardées).
+    private actor Writer {
+        func write(_ db: JournalDB, to folder: URL) -> String? {
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data: Data
+            do { data = try enc.encode(db) } catch { return error.localizedDescription }
+            let ok = folder.startAccessingSecurityScopedResource()
+            defer { if ok { folder.stopAccessingSecurityScopedResource() } }
+            var message: String?
+            var err: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: folder, options: [], error: &err) { dir in
+                do {
+                    try data.write(to: dir.appendingPathComponent("TakoLogs-sauvegarde.json"), options: .atomic)
+                    let daily = dir.appendingPathComponent("Historique", isDirectory: true)
+                    try? FileManager.default.createDirectory(at: daily, withIntermediateDirectories: true)
+                    try data.write(to: daily.appendingPathComponent("TakoLogs-\(ISO.day(Date())).json"), options: .atomic)
+                    let old = ((try? FileManager.default.contentsOfDirectory(at: daily, includingPropertiesForKeys: nil)) ?? [])
+                        .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+                    for f in old.dropFirst(14) { try? FileManager.default.removeItem(at: f) }
+                } catch { message = error.localizedDescription }
+            }
+            return message ?? err?.localizedDescription
+        }
     }
 
     /// Lit la dernière sauvegarde du dossier (pour restaurer).

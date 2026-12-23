@@ -19,7 +19,12 @@ struct BlogPost: Codable, Hashable, Identifiable {
     var lead: String?
     var quote: String?
     var body: [BlogBlock]
+    /// 51.4 : image de couverture (URL du site) et lien de partage.
+    var cover: String?
+    /// 51.5 : contenu HTML des articles relevés en ligne (le corps `body` reste vide pour eux).
+    var html: String?
     var id: String { slug }
+    var webURL: URL { URL(string: "https://www.takologs.com/#/blog/" + slug)! }
 }
 
 struct LabAlert: Codable, Hashable, Identifiable {
@@ -168,6 +173,12 @@ final class ContentStore {
         receptors = read("receptors", [Receptor].self) ?? []
         marquee = read("marquee", [String].self) ?? []
     }
+
+    /// Tris de l'accueil, faits une seule fois (avant : à chaque rendu, avec relecture des dates).
+    private(set) lazy var latestAlerts: [LabAlert] = {
+        alerts.map { ($0, $0.parsedDate) }.sorted { $0.1 > $1.1 }.prefix(5).map(\.0)
+    }()
+    private(set) lazy var latestReports: [UserReport] = Array(reports.sorted { ($0.year ?? 0) > ($1.year ?? 0) }.prefix(3))
 
     /// Alerte labo récente (≤ 180 jours) dont la substance attendue correspond.
     func recentAlert(for substance: String) -> LabAlert? {

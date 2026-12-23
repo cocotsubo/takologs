@@ -4,6 +4,7 @@ import AVFoundation
 
 // MARK: - Scanner (code-barres / DataMatrix + texte de la boîte)
 
+#if !targetEnvironment(macCatalyst)
 struct BoxScanner: UIViewControllerRepresentable {
     var onBarcode: (String) -> Void
     var onText: (String) -> Void
@@ -16,11 +17,23 @@ struct BoxScanner: UIViewControllerRepresentable {
                                            isHighFrameRateTrackingEnabled: false, isPinchToZoomEnabled: true,
                                            isGuidanceEnabled: true, isHighlightingEnabled: true)
         vc.delegate = context.coordinator
-        try? vc.startScanning()
+        // Le scanner ne démarre qu'une fois sa vue à l'écran : avant, startScanning() échoue sans bruit
+        // (écran noir, rien n'est reconnu). On le relance donc après l'affichage.
+        Self.start(vc, attempts: 8)
         return vc
     }
 
-    func updateUIViewController(_ vc: DataScannerViewController, context: Context) {}
+    private static func start(_ vc: DataScannerViewController, attempts: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard !vc.isScanning, attempts > 0 else { return }
+            if vc.view.window == nil { start(vc, attempts: attempts - 1); return }
+            do { try vc.startScanning() } catch { start(vc, attempts: attempts - 1) }
+        }
+    }
+
+    func updateUIViewController(_ vc: DataScannerViewController, context: Context) {
+        if !vc.isScanning, vc.view.window != nil { try? vc.startScanning() }
+    }
 
     static func dismantleUIViewController(_ vc: DataScannerViewController, coordinator: Coordinator) { vc.stopScanning() }
 
@@ -61,6 +74,15 @@ struct BoxScanner: UIViewControllerRepresentable {
         }
     }
 }
+#else
+/// Mac : pas de scanner caméra (VisionKit DataScanner indisponible), saisie manuelle.
+struct BoxScanner: View {
+    var onBarcode: (String) -> Void
+    var onText: (String) -> Void
+    static var isAvailable: Bool { false }
+    var body: some View { EmptyView() }
+}
+#endif
 
 struct ScanSheet: View {
     var onBarcode: (String) -> Void
@@ -136,7 +158,10 @@ struct PharmacyView: View {
         switch scan {
         case .barcode(let code):
             if let known = store.item(barcode: code) { boxFor = known }
-            else { var n = PharmacyItem(name: scannedName ?? ""); n.barcodes = [code]; editing = n }
+            else if let e = DrugDatabase.lookup(code) {
+                // Boîte reconnue dans la base publique des médicaments : fiche pré-remplie.
+                editing = DrugDatabase.item(from: e)
+            } else { var n = PharmacyItem(name: scannedName ?? ""); n.barcodes = [code]; editing = n }
         case .text(let text):
             editing = PharmacyItem(name: String(text.prefix(60)).capitalized)
         }
@@ -165,8 +190,8 @@ struct PharmacyView: View {
                     PharmacyRow(item: item, onEdit: { editing = item })
                         .takoAppear(idx)
                 }
-                Text(TL("Ces informations restent sur ton iPhone. Les rappels ne remplacent pas l’avis de ton médecin ou pharmacien.",
-                        "This stays on your iPhone. Reminders don’t replace advice from your doctor or pharmacist."))
+                Text(TL("Ces informations restent sur ton \(TakoPlatform.device). Les rappels ne remplacent pas l’avis de ton médecin ou pharmacien.",
+                        "This stays on your \(TakoPlatform.device). Reminders don’t replace advice from your doctor or pharmacist."))
                     .font(.tako(.caption)).foregroundStyle(p.secondary)
             }
             .padding(16).padding(.bottom, 90)

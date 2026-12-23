@@ -92,6 +92,7 @@ final class PharmacyStore: ObservableObject {
     func addBox(_ id: String, count: Double = 1) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         items[i].stock += items[i].boxSize * count
+        CareScheduler.reschedulePharmacy()   // 51.4 : les rappels de rupture sont recalculés
         Haptics.success()
     }
 
@@ -110,6 +111,7 @@ final class PharmacyStore: ObservableObject {
             else { queueForJournal(ing) }   // app lancée en arrière-plan : le journal n'est pas encore chargé
         }
         if it.isLow { CareScheduler.notifyLowStock(it) }
+        CareScheduler.reschedulePharmacy()   // 51.4 : projection de rupture à jour
         Haptics.success()
     }
 
@@ -161,5 +163,61 @@ final class PharmacyStore: ObservableObject {
             if best != nil { return best }
         }
         return best
+    }
+}
+
+// MARK: - Base publique des médicaments (CIP13 → nom), embarquée dans l'app
+
+/// Table tirée de la Base de données publique des médicaments (ANSM), fichier `bdpm-cip.tsv` :
+/// `CIP13 \t dénomination \t nombre d'unités par boîte`. ~21 000 présentations, chargée à la demande.
+enum DrugDatabase {
+    struct Entry { let cip13: String; let name: String; let boxSize: Double? }
+    private static var table: [String: Entry]?
+
+    private static func load() -> [String: Entry] {
+        if let t = table { return t }
+        var t: [String: Entry] = [:]
+        if let url = Bundle.main.url(forResource: "bdpm-cip", withExtension: "tsv"),
+           let text = try? String(contentsOf: url, encoding: .utf8) {
+            t.reserveCapacity(21_000)
+            for line in text.split(separator: "\n") {
+                let f = line.split(separator: "\t", omittingEmptySubsequences: false)
+                guard f.count >= 2 else { continue }
+                let cip = String(f[0])
+                t[cip] = Entry(cip13: cip, name: String(f[1]), boxSize: f.count > 2 ? Double(f[2]) : nil)
+            }
+        }
+        table = t
+        return t
+    }
+
+    /// Accepte un CIP13, un GTIN-14 (« 0340… ») ou un code brut de DataMatrix.
+    static func lookup(_ code: String) -> Entry? {
+        var digits = code.filter(\.isNumber)
+        if digits.count == 14, digits.hasPrefix("0") { digits.removeFirst() }
+        if digits.count > 14, let r = digits.range(of: "340") { digits = String(digits[r.lowerBound...].prefix(13)) }
+        return load()[digits]
+    }
+
+    /// Nom lisible : « DOLIPRANE 1000 mg, comprimé » → nom « Doliprane », dosage 1000 mg, forme « comprimé ».
+    static func item(from e: Entry) -> PharmacyItem {
+        let parts = e.name.components(separatedBy: ",")
+        let head = parts.first ?? e.name
+        var item = PharmacyItem(name: head.trimmingCharacters(in: .whitespaces).capitalized)
+        if let m = head.range(of: #"(\d+(?:[.,]\d+)?)\s*(mg|g|µg|microgrammes)"#, options: .regularExpression) {
+            let s = String(head[m])
+            let num = s.prefix { $0.isNumber || $0 == "," || $0 == "." }.replacingOccurrences(of: ",", with: ".")
+            item.strength = Double(num)
+            let unit = s.drop { $0.isNumber || $0 == "," || $0 == "." || $0 == " " }
+            item.strengthUnit = unit.hasPrefix("mg") ? "mg" : (unit.hasPrefix("g") ? "g" : "µg")
+            item.name = head[..<m.lowerBound].trimmingCharacters(in: .whitespaces).capitalized
+        }
+        if parts.count > 1 {
+            let form = parts[1].trimmingCharacters(in: .whitespaces).components(separatedBy: " ").first ?? ""
+            if !form.isEmpty { item.form = form }
+        }
+        if let b = e.boxSize, b > 0 { item.boxSize = b; item.stock = b }
+        item.barcodes = [e.cip13]
+        return item
     }
 }

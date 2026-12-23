@@ -49,6 +49,23 @@ public enum TakoFonts {
     /// Passe à false pour revenir à Nunito Sans pour le texte courant (comme le site).
     public static var josefinEverywhere = true
 
+    /// 51.2.1 : thème Skéomorphisme → Helvetica Neue, comme iOS 6.
+    public static var helvetica = false
+    /// 51.6 : thème iOS classique → police système (SF Pro).
+    public static var systemUI = false
+    /// 60.0 : dessin système imposé par un thème (chasse fixe, empattements).
+    public static var designUI: Font.Design? = nil
+    static func helveticaFont(_ size: CGFloat, _ w: Font.Weight, _ style: Font.TextStyle) -> Font {
+        let name: String
+        switch w {
+        case .ultraLight, .thin, .light: name = "HelveticaNeue-Light"
+        case .regular: name = "HelveticaNeue"
+        case .medium: name = "HelveticaNeue-Medium"
+        default: name = "HelveticaNeue-Bold"
+        }
+        return .custom(name, size: size, relativeTo: style)
+    }
+
     static func bodyName(_ w: Font.Weight) -> String {
         if josefinEverywhere { return headingName(w == .regular || w == .light ? .regular : w) }
         switch w {
@@ -62,6 +79,9 @@ public enum TakoFonts {
     /// Titre (Josefin Sans). Josefin a un petit œil : on grossit légèrement.
     public static func heading(_ size: CGFloat, weight: Font.Weight = .bold, relativeTo style: Font.TextStyle = .title) -> Font {
         register()
+        if helvetica { return helveticaFont(size, weight, style) }
+        if let d = designUI { return .system(size: size, weight: weight, design: d) }
+        if systemUI { return .system(size: size, weight: weight) }
         guard let name = resolved(headingName(weight), family: "JosefinSans") else { return .system(size: size, weight: weight, design: .rounded) }
         return .custom(name, size: size * 1.08, relativeTo: style)
     }
@@ -69,6 +89,9 @@ public enum TakoFonts {
     /// Texte courant (Nunito Sans).
     public static func body(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
         register()
+        if helvetica { return helveticaFont(size, weight, style) }
+        if let d = designUI { return .system(size: d == .monospaced ? size * 0.92 : size, weight: weight, design: d) }
+        if systemUI { return .system(size: size, weight: weight) }
         guard let name = resolved(bodyName(weight), family: "NunitoSans") else { return .system(size: size, weight: weight, design: .rounded) }
         return .custom(name, size: josefinEverywhere ? size * 1.06 : size, relativeTo: style)
     }

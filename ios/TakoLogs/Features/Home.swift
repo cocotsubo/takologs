@@ -53,7 +53,7 @@ struct LiveSessionCard: View {
                     Text(T("home.liveOpen")).font(.tako(.subheadline, weight: .bold)).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
-                Button { add.requestAdd(experienceId: session.experience.id) } label: { Image(systemName: "plus").font(.tako(.headline)) }
+                Button { add.requestAdd(experienceId: session.experience.id) } label: { TakoLogoGlyph(size: 18).frame(width: 22, height: 22).foregroundStyle(.white) }
                     .buttonStyle(.glassProminent)
                     .accessibilityLabel(TL("Ajouter une prise à la session", "Add a dose to the session"))
                 Button(action: onOpen) { Image(systemName: "square.and.pencil").font(.tako(.headline)) }
@@ -71,11 +71,32 @@ struct LiveSessionCard: View {
 final class HomeLayout: ObservableObject {
     static let shared = HomeLayout()
     @Published var hidden: Set<String> { didSet { UserDefaults.standard.set(Array(hidden), forKey: "takologs-home-hidden") } }
-    init() { hidden = Set(UserDefaults.standard.stringArray(forKey: "takologs-home-hidden") ?? []) }
+    /// 51.9.4 : ordre des blocs, choisi en les faisant glisser dans « Personnaliser l'accueil ».
+    @Published var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "takologs-home-order") } }
+    init() {
+        hidden = Set(UserDefaults.standard.stringArray(forKey: "takologs-home-hidden") ?? [])
+        order = Self.normalized(UserDefaults.standard.stringArray(forKey: "takologs-home-order") ?? [])
+    }
     func shows(_ k: String) -> Bool { !hidden.contains(k) }
 
+    static let defaultOrder = ["quick", "contacts", "care", "stats", "alerts", "blog", "tools", "news", "reports", "nearby", "credits"]
+    /// Garde l'ordre enregistré, retire les blocs disparus et ajoute les nouveaux à la fin.
+    static func normalized(_ saved: [String]) -> [String] {
+        var out: [String] = []
+        for k in saved where defaultOrder.contains(k) && !out.contains(k) { out.append(k) }
+        // 60.0 : les raccourcis contacts arrivent juste sous les actions rapides.
+        if !out.isEmpty && !out.contains("contacts") { out.insert("contacts", at: (out.firstIndex(of: "quick").map { $0 + 1 }) ?? 0) }
+        for k in defaultOrder where !out.contains(k) { out.append(k) }
+        return out
+    }
+    var visibleOrder: [String] { order.filter(shows) }
+    var isDefaultOrder: Bool { order == Self.defaultOrder }
+    func move(from: IndexSet, to: Int) { order.move(fromOffsets: from, toOffset: to) }
+    func resetOrder() { order = Self.defaultOrder }
+    static func label(_ k: String) -> String { blocks.first { $0.0 == k }.map { TL($0.1, $0.2) } ?? k }
+
     static let blocks: [(String, String, String)] = [
-        ("quick", "Actions rapides", "Quick actions"), ("reports", "Récits d’expériences", "Experience reports"),
+        ("quick", "Actions rapides", "Quick actions"), ("contacts", "Contacts TakoApp", "TakoApp contacts"), ("reports", "Récits d’expériences", "Experience reports"),
         ("nearby", "Analyser un produit / CAARUD", "Drug checking / services"), ("care", "Pharmacie et soins", "Pharmacy and care"),
         ("stats", "Statistiques", "Stats"), ("alerts", "Alertes labo", "Lab alerts"), ("blog", "Blog", "Blog"),
         ("tools", "Outils", "Tools"), ("news", "Actualités", "News"), ("credits", "Crédits", "Credits"),
@@ -84,17 +105,36 @@ final class HomeLayout: ObservableObject {
 
 struct HomeLayoutSheet: View {
     @ObservedObject private var layout = HomeLayout.shared
+    @AppStorage("takologs-hide-live-bar") private var hideLiveBar = false
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             Form {
-                Section(footer: Text(TL("La session en cours reste toujours en haut.", "The current session always stays on top."))) {
-                    ForEach(HomeLayout.blocks, id: \.0) { b in
-                        Toggle(TL(b.1, b.2), isOn: Binding(get: { layout.shows(b.0) },
-                                                          set: { on in if on { layout.hidden.remove(b.0) } else { layout.hidden.insert(b.0) } }))
+                Section(footer: Text(TL("Désactivée, la session en cours s’affiche comme une carte dans l’accueil au lieu de rester suspendue en haut.",
+                                        "When off, the current session shows as a card in the home page instead of staying pinned on top."))) {
+                    Toggle(TL("Barre de session suspendue en haut", "Pinned session bar on top"), isOn: Binding(get: { !hideLiveBar }, set: { hideLiveBar = !$0 }))
+                }
+                Section {
+                    ForEach(layout.order, id: \.self) { k in
+                        Toggle(HomeLayout.label(k), isOn: Binding(get: { layout.shows(k) },
+                                                                  set: { on in if on { layout.hidden.remove(k) } else { layout.hidden.insert(k) } }))
+                    }
+                    .onMove { layout.move(from: $0, to: $1) }
+                } header: {
+                    Text(TL("Blocs de l’accueil", "Home blocks"))
+                } footer: {
+                    Text(TL("Fais glisser ≡ pour déplacer un bloc ; décoche-le pour le masquer.", "Drag ≡ to move a block; untick it to hide it."))
+                }
+                if !layout.isDefaultOrder {
+                    Section {
+                        Button { withAnimation(.smooth) { layout.resetOrder() } } label: {
+                            Label(TL("Rétablir l’ordre d’origine", "Restore default order"), systemImage: "arrow.uturn.backward")
+                        }
                     }
                 }
             }
+            // 51.9.4 : poignées de déplacement toujours visibles.
+            .environment(\.editMode, .constant(.active))
             .scrollContentBackground(.hidden)
             .takoScreen()
             .navigationTitle(TL("Personnaliser l’accueil", "Customize home"))
@@ -147,7 +187,7 @@ struct PinnedLiveSession: View {
                 }
                 .buttonStyle(.plain)
                 Button { add.requestAdd(experienceId: session.experience.id) } label: {
-                    Image(systemName: "plus").font(.tako(.headline, weight: .bold)).frame(width: 36, height: 36)
+                    TakoLogoGlyph(size: 20).frame(width: 36, height: 36).foregroundStyle(.white)
                 }
                 .buttonStyle(.glassProminent)
                 .accessibilityLabel(TL("Ajouter une prise à la session", "Add a dose to the session"))
@@ -159,6 +199,11 @@ struct PinnedLiveSession: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .glassCard(radius: 24, tint: p.accent.opacity(0.18), interactive: true)
+            .contextMenu {
+                Button { UserDefaults.standard.set(true, forKey: "takologs-hide-live-bar") } label: {
+                    Label(TL("Ne plus suspendre cette barre", "Stop pinning this bar"), systemImage: "pin.slash")
+                }
+            }
         }
     }
 
@@ -186,7 +231,12 @@ final class CoverCache {
                   let api = URL(string: "https://\(lang).wikipedia.org/api/rest_v1/page/summary/\(enc)"),
                   let (d, _) = try? await URLSession.shared.data(from: api),
                   let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
-            let src = ((o["originalimage"] as? [String: Any])?["source"] as? String) ?? ((o["thumbnail"] as? [String: Any])?["source"] as? String)
+            // Passe 12 : miniature de 960 px. L'original pouvait dépasser 4000 px et figer le défilement au décodage.
+            let original = o["originalimage"] as? [String: Any]
+            let width = (original?["width"] as? NSNumber)?.intValue ?? 0
+            let thumb = (o["thumbnail"] as? [String: Any])?["source"] as? String
+            let src = width > 960 ? (thumb?.replacingOccurrences(of: #"/\d+px-"#, with: "/960px-", options: .regularExpression) ?? original?["source"] as? String)
+                                  : (original?["source"] as? String ?? thumb)
             if let src, let u = URL(string: src) { found = u; break }
         }
         urls[key] = found
@@ -210,6 +260,12 @@ struct BlogCover: View {
     var body: some View {
         let s = substance
         let color = s.map { catalog.categoryColor($0.category) } ?? p.accent
+        // 51.5 : l'image passe en overlay d'un cadre de taille fixe. Avant, une couverture en
+        // « scaledToFill » imposait sa propre largeur et faisait déborder la carte de l'article.
+        Color.clear
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .overlay {
         ZStack {
             LinearGradient(colors: [color.opacity(0.75), color.opacity(0.25), p.accent.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing)
             if let url {
@@ -224,10 +280,11 @@ struct BlogCover: View {
                 Text(s?.emoji ?? "📰").font(.system(size: 54))
             }
         }
-        .frame(height: height)
-        .frame(maxWidth: .infinity)
+        }
         .clipped()
+        .contentShape(Rectangle())
         .task(id: post.slug) {
+            if let c = post.cover, let u = URL(string: c) { url = u; return }
             guard let s else { return }
             url = await CoverCache.shared.url(for: s.en?.name ?? s.name)
         }
@@ -248,21 +305,31 @@ struct HomeView: View {
     @State private var query = ""
     @FocusState private var searching: Bool
     @ObservedObject private var layout = HomeLayout.shared
+    @ObservedObject private var blogFeed = BlogFeed.shared
+    @AppStorage("takologs-hide-live-bar") private var hideLiveBar = false
     @State private var customizing = false
 
     var body: some View {
         let hits = query.isEmpty ? [] : catalog.search(query, limit: 6)
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            // Passe 12 : blocs créés quand ils arrivent à l'écran (avant : toute la page d'un coup).
+            LazyVStack(alignment: .leading, spacing: 18) {
                 // En-tête : logo complet + salutation + barre TakoAI
                 VStack(spacing: 14) {
                     TakoLogo(size: 64, vertical: true)
                         .padding(.top, 6)
-                    HStack(spacing: 10) {
-                        AvatarView(size: 34)
-                        Text(profile.greeting).font(.tako(.title3)).foregroundStyle(p.secondary)
+                        // 51.9.1 : 3 secondes sur le logo = mode fête.
+                        .onLongPressGesture(minimumDuration: 3) { PartyMode.shared.toggle() }
+                        .partyBounce()
+                    if AppSettings.shared.v.homeGreeting {
+                        HStack(spacing: 10) {
+                            AvatarView(size: 34)
+                            Text(profile.greeting).font(.tako(.title3)).foregroundStyle(p.secondary)
+                        }
                     }
                     aiBar
+                    // 51.4 : bandeau piloté depuis la console admin (configuration en direct).
+                    LiveBannerView()
                 }
                 .frame(maxWidth: .infinity)
 
@@ -278,19 +345,12 @@ struct HomeView: View {
                 } else {
                     Group {
                         liveBlock.takoAppear(0)
-                        // Lot 11 : blocs masquables (bouton « Personnaliser l'accueil » en bas).
-                        if layout.shows("quick") { quickActions.takoAppear(1) }
-                        if layout.shows("reports") { reportsBlock.takoAppear(2) }
-                        if layout.shows("nearby") { nearbyBlock.takoAppear(2) }
-                        if layout.shows("care") { careBlock.takoAppear(2) }
-                        if layout.shows("stats") { statsBlock.takoAppear(3) }
-                        if layout.shows("alerts") { alertsBlock.takoAppear(4) }
-                        if layout.shows("blog") { blogBlock.takoAppear(5) }
-                        if layout.shows("tools") { toolsBlock.takoAppear(6) }
-                        if layout.shows("news") { newsBlock.takoAppear(7) }
-                        if layout.shows("credits") { CreditsCard().takoAppear(8) }
+                        // Lot 11 / 51.9.4 : blocs masquables et déplaçables (bouton « Personnaliser l'accueil » en bas).
+                        ForEach(Array(layout.visibleOrder.enumerated()), id: \.element) { i, key in
+                            homeBlock(key).takoAppear(min(i + 1, 8))
+                        }
                         Button { customizing = true } label: {
-                            Label(TL("Personnaliser l’accueil", "Customize home"), systemImage: "slider.horizontal.3").frame(maxWidth: .infinity)
+                            Label(TL("Déplacer et masquer les blocs", "Move and hide blocks"), systemImage: "arrow.up.arrow.down.square").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.glass)
                     }
@@ -303,16 +363,37 @@ struct HomeView: View {
         // Session en cours épinglée en haut de l'accueil : reste visible pendant le défilement et se met à jour en direct.
         .safeAreaInset(edge: .top, spacing: 0) { pinnedLive }
         .sheet(isPresented: $customizing) { HomeLayoutSheet().presentationDetents([.medium, .large]) }
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-tlHomeLayout") { customizing = true } }
+        #endif
         .takoScreen()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    @ViewBuilder
+    private func homeBlock(_ key: String) -> some View {
+        switch key {
+        case "quick": quickActions
+        case "contacts": if !journal.isDecoy { HomeContactsBlock() }   // 60.0
+        case "care": careBlock
+        case "stats": statsBlock
+        case "alerts": alertsBlock
+        case "blog": blogBlock
+        case "tools": toolsBlock
+        case "news": newsBlock
+        case "reports": reportsBlock
+        case "nearby": nearbyBlock
+        case "credits": CreditsCard()
+        default: EmptyView()
+        }
     }
 
     // MARK: Lot 09 / 11 — récits récents et structures proches
 
     @ViewBuilder
     private var reportsBlock: some View {
-        let reports = ContentStore.shared.reports.sorted { ($0.year ?? 0) > ($1.year ?? 0) }.prefix(3)
+        let reports = ContentStore.shared.latestReports
         if !reports.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -320,7 +401,7 @@ struct HomeView: View {
                     Spacer()
                     Button(TL("Tout voir", "See all")) { router.open(.experiences) }.font(.tako(.footnote, weight: .bold))
                 }
-                ForEach(Array(reports)) { r in
+                ForEach(reports) { r in
                     Button { router.open(.experiences) } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(r.title).font(.tako(.subheadline, weight: .semibold)).lineLimit(1)
@@ -359,7 +440,7 @@ struct HomeView: View {
 
     private var pinnedLive: some View {
         TimelineView(.periodic(from: .now, by: 15)) { ctx in
-            if catalog.isLoaded, let live = journal.liveSession(now: ctx.date, catalog: catalog) {
+            if !hideLiveBar, catalog.isLoaded, let live = journal.liveSession(now: ctx.date, catalog: catalog) {
                 PinnedLiveSession(session: live) {
                     router.open(.logs); router.logsPath = NavigationPath(); router.logsPath.append(live.experience.id)
                 }
@@ -392,15 +473,22 @@ struct HomeView: View {
         guard !q.isEmpty else { return }
         router.chatDraft = q
         query = ""
-        router.tab = .chat
+        router.openTakoAI()   // 51.9.2 : Tako AI est une discussion de TakoApp
     }
 
     // MARK: Blocs
 
     private var liveBlock: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
-            if catalog.isLoaded, journal.liveSession(now: ctx.date, catalog: catalog) != nil {
-                EmptyView()   // affichée épinglée en haut (pinnedLive)
+            if catalog.isLoaded, let live = journal.liveSession(now: ctx.date, catalog: catalog) {
+                if hideLiveBar {
+                    // 51.5 : barre suspendue désactivée → carte dans le flux de l'accueil.
+                    LiveSessionCard(session: live) {
+                        router.open(.logs); router.logsPath = NavigationPath(); router.logsPath.append(live.experience.id)
+                    }
+                } else {
+                    EmptyView()   // affichée épinglée en haut (pinnedLive)
+                }
             } else {
                 HStack(spacing: 14) {
                     Image(systemName: "moon.stars.fill").font(.title2).foregroundStyle(p.accent)
@@ -411,8 +499,9 @@ struct HomeView: View {
                         }
                     }
                     Spacer()
-                    Button { add.requestAdd() } label: { Image(systemName: "plus").font(.headline).frame(width: 40, height: 40) }
+                    Button { add.requestAdd() } label: { TakoLogoGlyph(size: 22).frame(width: 40, height: 40).foregroundStyle(.white) }
                         .buttonStyle(.glassProminent)
+                        .accessibilityLabel(T("fab.add"))
                 }
                 .padding(16).glassCard()
             }
@@ -421,8 +510,8 @@ struct HomeView: View {
 
     private var quickActions: some View {
         let items: [(String, String, () -> Void)] = [
-            (TL("Ajouter", "Add"), "plus.circle.fill", { add.requestAdd() }),
-            ("TakoAI", "sparkles", { router.tab = .chat }),
+            (TL("Ajouter", "Add"), "tako.logo", { add.requestAdd() }),
+            ("TakoAI", "sparkles", { router.openTakoAI() }),
             (TL("Journal", "Journal"), "book.closed.fill", { router.tab = .logs }),
             (TL("Comparer", "Compare"), "square.split.2x1.fill", { router.homePath.append(AppPage.compare) }),
         ]
@@ -432,7 +521,11 @@ struct HomeView: View {
                 ForEach(items, id: \.0) { it in
                     Button(action: it.2) {
                         VStack(spacing: 6) {
-                            Image(systemName: it.1).font(.title3).foregroundStyle(p.accent)
+                            Group {
+                                // v51.3 : « Ajouter » porte le logo TakoLogs au lieu du « + ».
+                                if it.1 == "tako.logo" { TakoLogoGlyph(size: 24) } else { Image(systemName: it.1).font(.title3) }
+                            }
+                            .foregroundStyle(p.accent).frame(height: 26)
                             Text(it.0).font(.tako(.caption, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
@@ -441,6 +534,8 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                 }
             }
+            // 51.9 : actions rapides créées par l'utilisateur (une prise en un appui).
+            QuickButtonsRow()
             let favs = prefs.favorites.compactMap { catalog.substance(slug: $0) }
             let frequent = favs.isEmpty ? prefs.usage.sorted { $0.value > $1.value }.prefix(6).compactMap { catalog.find(name: $0.key) } : Array(favs.prefix(6))
             if !frequent.isEmpty {
@@ -501,7 +596,7 @@ struct HomeView: View {
     }
 
     private var alertsBlock: some View {
-        let alerts = ContentStore.shared.alerts.sorted { $0.parsedDate > $1.parsedDate }.prefix(5)
+        let alerts = ContentStore.shared.latestAlerts
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 blockTitle(T("home.cardsAlerts"))
@@ -510,7 +605,7 @@ struct HomeView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(Array(alerts)) { a in
+                    ForEach(alerts) { a in
                         let c: Color = (a.level == "critical" || a.level == "high") ? p.danger : (a.level == "warn" ? p.warn : p.accent)
                         NavigationLink(value: AppPage.alerts) {
                             VStack(alignment: .leading, spacing: 6) {
@@ -530,7 +625,7 @@ struct HomeView: View {
     }
 
     private var blogBlock: some View {
-        let posts = ContentStore.shared.blog.prefix(6)
+        let posts = blogFeed.posts.prefix(6)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 blockTitle(T("home.blogHome"))

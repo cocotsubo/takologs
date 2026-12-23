@@ -25,9 +25,12 @@ struct LogsView: View {
             .padding(.horizontal, 16).padding(.top, 8)
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 14) {
                     switch tab {
-                    case 0: JournalList(search: $search)
+                    case 0:
+                        TakoDayRail()
+                        LogsSharedSessions()
+                        JournalList(search: $search)
                     case 1: StatsPanel()
                     case 2: TolerancePanel()
                     default: TimelinePanel()
@@ -50,56 +53,69 @@ struct LogsView: View {
 
 // MARK: Liste
 
-struct ExperienceRow: View {
-    let exp: Experience
-    @EnvironmentObject private var catalog: Catalog
-    @EnvironmentObject private var prefs: UserPrefs
+struct ExperienceRow: View, Equatable {
+    let row: SessionRowModel
     @Environment(\.palette) private var p
 
-    private var summary: String {
-        exp.sortedIngestions.prefix(6).map { ing -> String in
-            let s = catalog.find(name: ing.substanceName)
-            return "\(prefs.emoji(for: s, name: ing.substanceName)) \(prefs.displayName(ing.substanceName, substance: s))\(ing.dose.map { " \(fmtNumber($0))\(ing.doseUnit)" } ?? "")"
-        }.joined(separator: "  ·  ") + (exp.ingestions.count > 6 ? "  +\(exp.ingestions.count - 6)" : "")
-    }
+    nonisolated static func == (a: ExperienceRow, b: ExperienceRow) -> Bool { a.row == b.row }
 
     var body: some View {
-        let curve = SessionSummary.cachedCurves(exp, catalog: catalog, prefs: prefs, fallback: p.accent)
-        let totals = SessionSummary.totals(exp, catalog: catalog)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                if exp.favorite { Image(systemName: "star.fill").font(.tako(.caption)).foregroundStyle(p.warn) }
-                Text(exp.title).font(.tako(.headline)).lineLimit(1)
+                if row.favorite { Image(systemName: "star.fill").font(.tako(.caption)).foregroundStyle(p.warn) }
+                Text(row.title).font(.tako(.headline)).lineLimit(1)
                 Spacer()
-                if let f = exp.feeling { Text(String(repeating: "★", count: f)).font(.tako(.caption)).foregroundStyle(p.warn) }
+                if !row.stars.isEmpty { Text(row.stars).font(.tako(.caption)).foregroundStyle(p.warn) }
             }
             HStack(spacing: 6) {
-                Text(L10n.shared.longDate(exp.experienceDate))
-                if let c = curve { Text("· \(SessionSummary.durationText(c.end.timeIntervalSince(c.start)))") }
-                if !exp.location.isEmpty { Label(exp.location, systemImage: "mappin").lineLimit(1) }
+                Text(row.date).lineLimit(1)
+                if !row.location.isEmpty { Label(row.location, systemImage: "mappin").lineLimit(1) }
             }
             .font(.tako(.caption)).foregroundStyle(p.secondary)
             // Lot 03 : courbe de la session directement dans la liste.
-            if let c = curve, c.combined.count > 1 {
-                let live = Date() > c.start && Date() < c.end
-                TakoSessionCurve(combined: c.combined, series: c.series,
-                                 nowFraction: Date().timeIntervalSince(c.start) / max(c.end.timeIntervalSince(c.start), 1),
-                                 showNow: live, accent: p.accent)
-                    .frame(height: 44)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+            if let c = row.curve {
+                RowCurveView(curve: c).frame(height: 44).allowsHitTesting(false).accessibilityHidden(true)
             }
             // Lot 03 : dose cumulée enregistrée par substance.
-            Text(totals.prefix(6).map { t in
-                "\(prefs.emoji(for: t.substance, name: t.name)) \(prefs.displayName(t.name, substance: t.substance)) \(SessionSummary.totalText(t))"
-            }.joined(separator: "  ·  ") + (totals.count > 6 ? "  +\(totals.count - 6)" : ""))
-                .font(.tako(.footnote, weight: .semibold))
-                .lineLimit(2)
-                .foregroundStyle(p.foreground.opacity(0.85))
+            if !row.totals.isEmpty {
+                Text(row.totals).font(.tako(.footnote, weight: .semibold)).lineLimit(2).foregroundStyle(p.foreground.opacity(0.85))
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(radius: 22, interactive: true)
+        .glassRow(radius: 22)
+    }
+}
+
+/// Chiffres et activité en haut de la liste (recalculés seulement quand le journal change).
+private struct JournalHeader: View, Equatable {
+    var entries: Int, unique: Int, sessions: Int
+    var activity: [Int]          // 14 jours, du plus récent au plus ancien
+    @Environment(\.palette) private var p
+
+    nonisolated static func == (a: JournalHeader, b: JournalHeader) -> Bool {
+        a.entries == b.entries && a.unique == b.unique && a.sessions == b.sessions && a.activity == b.activity
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            StatTile(value: "\(entries)", label: T("logs.entries"), icon: "pills.fill")
+            StatTile(value: "\(unique)", label: T("logs.unique"), icon: "flask.fill")
+            StatTile(value: "\(sessions)", label: T("logs.experiences"), icon: "book.closed.fill")
+        }
+        if activity.contains(where: { $0 > 0 }) {
+            let today = Calendar.current.startOfDay(for: Date())
+            VStack(alignment: .leading, spacing: 6) {
+                Text(T("logs.activity14")).font(.tako(.footnote, weight: .bold)).foregroundStyle(p.secondary)
+                Chart(Array(activity.enumerated()), id: \.offset) { i, n in
+                    BarMark(x: .value("d", Calendar.current.date(byAdding: .day, value: -i, to: today) ?? today, unit: .day), y: .value("n", n))
+                        .foregroundStyle(p.accent.gradient).cornerRadius(4)
+                }
+                .frame(height: 90)
+                .chartYAxis(.hidden)
+            }
+            .padding(14).glassCard()
+        }
     }
 }
 
@@ -114,8 +130,10 @@ struct JournalList: View {
     @EnvironmentObject private var prefs: UserPrefs
 
     @State private var list: [Experience] = []
-    @State private var shown = 40
+    @State private var loaded = false
     @State private var uniqueCount = 0
+    @State private var activity: [Int] = []
+    @State private var summaryRevision = -1
     // Lot 03 : filtres
     @State private var onlyFavorites = false
     @State private var period = 0          // jours ; 0 = tout
@@ -123,55 +141,42 @@ struct JournalList: View {
     @State private var minHours = 0.0      // durée minimale de la session (h)
     @State private var substanceNames: [String] = []
 
-    /// Filtre recalculé seulement quand le journal, la recherche ou les filtres changent (pas à chaque rendu).
+    /// Filtre recalculé seulement quand le journal, la recherche ou les filtres changent (pas à chaque rendu),
+    /// et hors du fil d'affichage : la saisie et le défilement ne s'arrêtent plus.
     private func refilter() async {
-        let q = norm(search)
-        try? await Task.sleep(for: .milliseconds(q.isEmpty ? 0 : 180))
+        if summaryRevision != journal.revision { summarize() }
+        let q = SessionSearch.Query(text: search, favorites: onlyFavorites, days: period, substance: substanceFilter, minHours: minHours)
         let all = journal.experiences
-        let from = period > 0 ? Date().addingTimeInterval(-Double(period) * 86400) : nil
-        let sub = substanceFilter.lowercased()
-        list = all.filter { e in
-            if onlyFavorites && !e.favorite { return false }
-            if let from, e.experienceDate < from && !(e.ingestions.contains { $0.ingestionTime >= from }) { return false }
-            if !sub.isEmpty && !e.ingestions.contains(where: { $0.substanceName.lowercased() == sub }) { return false }
-            if minHours > 0 {
-                let times = e.ingestions.map(\.ingestionTime)
-                let span = (times.max() ?? e.experienceDate).timeIntervalSince(times.min() ?? e.experienceDate)
-                let dur = SessionSummary.curve(e, catalog: catalog, count: 2).map { $0.end.timeIntervalSince($0.start) } ?? span
-                if dur < minHours * 3600 { return false }
-            }
-            guard !q.isEmpty else { return true }
-            // Recherche : titre, notes, notes horodatées, lieu, substances (nom saisi et surnom).
-            return norm(e.title).contains(q) || norm(e.notes).contains(q) || norm(e.location).contains(q)
-                || e.timedNotes.contains { norm($0.text).contains(q) }
-                || e.report.values.contains { norm($0).contains(q) }
-                || e.ingestions.contains { norm($0.substanceName).contains(q) || norm($0.notes).contains(q)
-                    || norm(prefs.displayName($0.substanceName, substance: catalog.find(name: $0.substanceName))).contains(q) }
+        guard q != SessionSearch.Query() else { list = all; loaded = true; return }
+        if !search.isEmpty {
+            try? await Task.sleep(for: .milliseconds(150))
+            if Task.isCancelled { return }
         }
-        substanceNames = Array(Set(journal.allIngestions.map(\.substanceName))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        uniqueCount = Set(journal.allIngestions.map { $0.substanceName.lowercased() }).count
-        shown = 40
+        let names = Dictionary(uniqueKeysWithValues: substanceNames.map { ($0, prefs.displayName($0, substance: catalog.find(name: $0))) })
+        let found = await SessionSearch.shared.run(q, in: all, names: names, catalog: catalog)
+        if Task.isCancelled { return }
+        list = found
+        loaded = true
+    }
+
+    private func summarize() {
+        summaryRevision = journal.revision
+        let names = Set(journal.allIngestions.map(\.substanceName))
+        substanceNames = names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        uniqueCount = Set(names.map { $0.lowercased() }).count
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        var days = [Int](repeating: 0, count: 14)
+        for i in journal.recentIngestions(since: today.addingTimeInterval(-15 * 86400)) {
+            let n = cal.dateComponents([.day], from: cal.startOfDay(for: i.ingestionTime), to: today).day ?? -1
+            if days.indices.contains(n) { days[n] += 1 }
+        }
+        activity = days
     }
 
     var body: some View {
-        let recent = Array(journal.recentIngestions(since: Date().addingTimeInterval(-14 * 86400)))
         LazyVStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                StatTile(value: "\(journal.allIngestions.count)", label: T("logs.entries"), icon: "pills.fill")
-                StatTile(value: "\(uniqueCount)", label: T("logs.unique"), icon: "flask.fill")
-                StatTile(value: "\(journal.experiences.count)", label: T("logs.experiences"), icon: "book.closed.fill")
-            }
-            if !recent.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(T("logs.activity14")).font(.tako(.footnote, weight: .bold)).foregroundStyle(p.secondary)
-                    Chart(last14(recent), id: \.0) { item in
-                        BarMark(x: .value("d", item.0, unit: .day), y: .value("n", item.1)).foregroundStyle(p.accent.gradient).cornerRadius(4)
-                    }
-                    .frame(height: 90)
-                    .chartYAxis(.hidden)
-                }
-                .padding(14).glassCard()
-            }
+            JournalHeader(entries: journal.allIngestions.count, unique: uniqueCount, sessions: journal.experiences.count, activity: activity).equatable()
             HStack(spacing: 8) {
                 Image(systemName: "line.3.horizontal.decrease").foregroundStyle(p.secondary)
                 TextField(T("logs.searchPh"), text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -218,27 +223,24 @@ struct JournalList: View {
                 .padding(.vertical, 2)
             }
 
-            if list.isEmpty {
+            if loaded && list.isEmpty {
                 EmptyStateView(icon: "book.closed", title: T("logs.empty"))
                 Button { add.requestAdd() } label: { Text(T("logs.createFirst")).frame(maxWidth: .infinity) }.buttonStyle(.glassProminent)
             }
-            ForEach(list.prefix(shown)) { e in
-                NavigationLink(value: e.id) { ExperienceRow(exp: e) }.buttonStyle(.plain)
-                    .takoScrollFade()
-                    .contextMenu {
-                        Button { toggleFavorite(e) } label: {
-                            Label(e.favorite ? TL("Retirer des favoris", "Remove from favorites") : TL("Ajouter aux favoris", "Add to favorites"),
-                                  systemImage: e.favorite ? "star.slash" : "star")
-                        }
-                        Button(role: .destructive) { withAnimation { journal.deleteExperience(id: e.id) } } label: { Label(T("common.delete"), systemImage: "trash") }
-                    }
-            }
-            if list.count > shown {
-                Button { shown += 60 } label: {
-                    Text(TL("Afficher plus (\(list.count - shown) restantes)", "Show more (\(list.count - shown) left)")).frame(maxWidth: .infinity)
+            // Toutes les sessions : la pile « lazy » ne crée que les lignes visibles.
+            ForEach(list) { e in
+                NavigationLink(value: e.id) {
+                    ExperienceRow(row: SessionRows.row(e, catalog: catalog, prefs: prefs, accent: p.accent)).equatable()
                 }
-                .buttonStyle(.glass)
-                .onAppear { shown += 40 }   // défilement infini
+                .buttonStyle(.plain)
+                .takoScrollFade()
+                .contextMenu {
+                    Button { toggleFavorite(e) } label: {
+                        Label(e.favorite ? TL("Retirer des favoris", "Remove from favorites") : TL("Ajouter aux favoris", "Add to favorites"),
+                              systemImage: e.favorite ? "star.slash" : "star")
+                    }
+                    Button(role: .destructive) { withAnimation { journal.deleteExperience(id: e.id) } } label: { Label(T("common.delete"), systemImage: "trash") }
+                }
             }
         }
         .task(id: "\(journal.revision)|\(search)|\(onlyFavorites)|\(period)|\(substanceFilter)|\(minHours)") { await refilter() }
@@ -263,14 +265,6 @@ struct JournalList: View {
         x.favorite.toggle()
         journal.upsert(x)
         Haptics.success()
-    }
-
-    private func last14(_ ings: [Ingestion]) -> [(Date, Int)] {
-        let cal = Calendar.current
-        return (0..<14).map { i -> (Date, Int) in
-            let day = cal.startOfDay(for: Date().addingTimeInterval(Double(-i) * 86400))
-            return (day, ings.filter { cal.isDate($0.ingestionTime, inSameDayAs: day) }.count)
-        }
     }
 }
 
@@ -377,6 +371,9 @@ struct StatsPanel: View {
                     StatTile(value: String(format: "%.1f", Double(data.count) / Double(max(byDay.count, 1))), label: T("stats.avgPerDay"))
                 }
 
+                // 51.4 : tendances (plus / moins utilisées, jours sans, évolution).
+                StatsTrendsCard(all: journal.allIngestions, span: span)
+
                 chartCard(T("stats.overTime")) {
                     Chart {
                         ForEach(byDay.keys.sorted(), id: \.self) { d in
@@ -473,7 +470,7 @@ struct TolerancePanel: View {
 
     var body: some View {
         let entries = journal.db.tolerance.sorted { $0.lastTakenDate > $1.lastTakenDate }
-        VStack(alignment: .leading, spacing: 12) {
+        LazyVStack(alignment: .leading, spacing: 12) {
             Text(T("logs.toleranceHint")).font(.tako(.footnote)).foregroundStyle(p.secondary)
             // Lot 05 : limites du suivi de tolérance.
             Text(TL("Ces délais sont des repères généraux par substance, pas une mesure de ta tolérance réelle. Ils ne disent jamais qu’une dose plus forte est sûre : après une pause, reprends plus bas, pas plus haut.",
@@ -520,26 +517,37 @@ struct TimelinePanel: View {
         var color: Color
     }
 
-    private var bars: [Bar] {
-        journal.allIngestions.map { ing in
+    @State private var days: [Date] = []
+    @State private var shown: [Bar] = []
+
+    /// Passe 12 : seules les prises du jour choisi (ou des 3 derniers jours) deviennent des barres,
+    /// au lieu de tout le journal à chaque rendu.
+    private func compute() {
+        let cal = Calendar.current
+        var seen = Set<Date>(), recentDays: [Date] = []
+        for i in journal.allIngestions.reversed() {
+            let d = cal.startOfDay(for: i.ingestionTime)
+            if seen.insert(d).inserted { recentDays.append(d); if recentDays.count == 30 { break } }
+        }
+        days = recentDays
+        let picked: [Ingestion]
+        if let day { picked = journal.recentIngestions(since: day).prefix { cal.isDate($0.ingestionTime, inSameDayAs: day) } }
+        else { picked = Array(journal.recentIngestions(since: Date().addingTimeInterval(-3 * 86400))) }
+        shown = picked.map { ing in
             let s = catalog.find(name: ing.substanceName)
-            let m = (s?.curve ?? .fallback).total
+            let m = ing.curveParams(s).total
             return Bar(id: ing.id, name: prefs.displayName(ing.substanceName, substance: s), start: ing.ingestionTime, end: ing.ingestionTime.addingTimeInterval(m * 60),
                        color: prefs.color(for: ing, substance: s, fallback: Color(hex: "#a87c45")))
         }
     }
 
     var body: some View {
-        let all = bars
-        let cal = Calendar.current
-        let days = Array(Set(all.map { cal.startOfDay(for: $0.start) })).sorted(by: >).prefix(30)
-        let shown = day.map { d in all.filter { cal.isDate($0.start, inSameDayAs: d) } } ?? Array(all.filter { Date().timeIntervalSince($0.start) < 3 * 86400 })
         VStack(alignment: .leading, spacing: 12) {
             Text(T("timeline.subtitle")).font(.tako(.footnote)).foregroundStyle(p.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     TakoChip(text: T("timeline.allDays"), selected: day == nil) { day = nil }
-                    ForEach(Array(days), id: \.self) { d in
+                    ForEach(days, id: \.self) { d in
                         TakoChip(text: L10n.shared.dateString(d, style: .dateTime.day().month(.abbreviated)), selected: day == d) { day = d }
                     }
                 }
@@ -557,5 +565,74 @@ struct TimelinePanel: View {
                 Text(T("timeline.barsHint")).font(.tako(.caption)).foregroundStyle(p.secondary)
             }
         }
+        .task(id: "\(journal.revision)|\(day?.timeIntervalSince1970 ?? 0)|\(prefs.version)|\(catalog.version)") { compute() }
+    }
+}
+
+
+// MARK: - 51.5 : sessions partagées directement dans les logs
+
+/// Avant, les sessions à plusieurs n'étaient accessibles que dans Plus › Communauté.
+struct LogsSharedSessions: View {
+    @ObservedObject private var store = CommunityStore.shared
+    @EnvironmentObject private var router: Router
+    @Environment(\.palette) private var p
+    @AppStorage("takologs-logs-shared-open") private var open = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Button { withAnimation(.smooth) { open.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Label(TL("Sessions partagées", "Shared sessions"), systemImage: "person.2.fill").font(.tako(.headline))
+                        if !store.sessions.isEmpty {
+                            Text("\(store.sessions.count)").font(.tako(.caption, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(p.accent.opacity(0.2), in: Capsule())
+                        }
+                        Image(systemName: open ? "chevron.up" : "chevron.down").font(.tako(.caption, weight: .bold)).foregroundStyle(p.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button { router.logsPath.append(AppPage.community) } label: {
+                    Label(store.isSignedIn ? TL("Rejoindre / créer", "Join / create") : TL("Se connecter", "Sign in"), systemImage: "plus")
+                        .font(.tako(.caption, weight: .bold))
+                }
+                .buttonStyle(.glass)
+            }
+            if open {
+                if !store.isSignedIn {
+                    Text(TL("Connecte-toi pour suivre une session à plusieurs avec tes proches.", "Sign in to follow a session together with friends."))
+                        .font(.tako(.footnote)).foregroundStyle(p.secondary)
+                } else if store.sessions.isEmpty {
+                    Text(TL("Aucune session partagée. Ouvre une session puis touche l’icône à deux personnes, ou rejoins celle d’un proche avec son code.",
+                            "No shared session. Open a session and tap the two-people icon, or join a friend’s with their code."))
+                        .font(.tako(.footnote)).foregroundStyle(p.secondary)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(store.sessions) { s in
+                                Button { router.logsPath.append(AppPage.sharedSession(s.code)) } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: s.owner ? "star.circle.fill" : "person.2.circle.fill").foregroundStyle(p.accent)
+                                            if s.active { Circle().fill(.green).frame(width: 7, height: 7) }
+                                        }
+                                        Text(s.title.isEmpty ? s.code : s.title).font(.tako(.subheadline, weight: .bold)).lineLimit(1)
+                                        Text(s.members.isEmpty ? s.code : s.members.joined(separator: ", "))
+                                            .font(.tako(.caption)).foregroundStyle(p.secondary).lineLimit(1)
+                                    }
+                                    .frame(width: 170, alignment: .leading)
+                                    .padding(12).glassCard(radius: 20, interactive: true)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .scrollClipDisabled()
+                }
+            }
+        }
+        .task { if store.isSignedIn { try? await store.refresh() } }
     }
 }

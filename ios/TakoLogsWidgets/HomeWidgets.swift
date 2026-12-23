@@ -16,6 +16,13 @@ struct TakoProvider: TimelineProvider {
         completion(TakoEntry(date: .now, snap: context.isPreview && s.sessions == 0 ? .preview : s))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<TakoEntry>) -> Void) {
+        // 51.7 : chaque rafraîchissement de widget est aussi une occasion de relever les notifications admin.
+        Task {
+            await NoticePoller.check()
+            buildTimeline(completion)
+        }
+    }
+    private func buildTimeline(_ completion: @escaping (Timeline<TakoEntry>) -> Void) {
         let s = WidgetSnapshot.load()
         var entries: [TakoEntry] = []
         let now = Date()
@@ -29,7 +36,7 @@ struct TakoProvider: TimelineProvider {
             entries.append(TakoEntry(date: live.end, snap: s))
             completion(Timeline(entries: entries, policy: .after(live.end.addingTimeInterval(60))))
         } else {
-            completion(Timeline(entries: [TakoEntry(date: now, snap: s)], policy: .after(now.addingTimeInterval(3600))))
+            completion(Timeline(entries: [TakoEntry(date: now, snap: s)], policy: .after(now.addingTimeInterval(1800))))
         }
     }
 }
@@ -47,7 +54,27 @@ extension WidgetSnapshot {
     }
 }
 
-private func accent(_ s: WidgetSnapshot, _ scheme: ColorScheme) -> Color { TakoColor.accent(hue: s.hue, dark: scheme == .dark) }
+private func accent(_ s: WidgetSnapshot, _ scheme: ColorScheme) -> Color {
+    WidgetSkin.accent(hex: s.accentHex, hue: s.hue, dark: scheme == .dark || WidgetSkin.leather(s.skin) != nil || s.skinDark == true)
+}
+
+/// 51.6 : fond du widget selon le thème (cuir grainé avec surpiqûre pour Hermès et Cuir noir).
+@ViewBuilder
+private func skinBackground(_ s: WidgetSnapshot, _ a: Color, soft: Bool = false) -> some View {
+    if let leather = WidgetSkin.leather(s.skin) {
+        LeatherSkinView(leather, cornerRadius: 22, inset: 6)
+    } else if let cols = WidgetSkin.gradient(s.skinColors) {
+        // 51.9 : chaque thème habille aussi ses widgets (dégradé du thème + lueur de l'accent).
+        ZStack {
+            LinearGradient(colors: cols, startPoint: .topLeading, endPoint: .bottomTrailing)
+            RadialGradient(colors: [a.opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
+        }
+    } else if soft {
+        a.opacity(0.08)
+    } else {
+        LinearGradient(colors: [a.opacity(0.22), a.opacity(0.05)], startPoint: .top, endPoint: .bottom)
+    }
+}
 
 // MARK: - Widget « Session »
 
@@ -66,16 +93,15 @@ struct SessionWidgetView: View {
                 idleView(s, a)
             }
         }
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [a.opacity(0.22), a.opacity(0.05)], startPoint: .top, endPoint: .bottom)
-        }
+        .containerBackground(for: .widget) { skinBackground(s, a) }
+        .environment(\.colorScheme, WidgetSkin.leather(s.skin) != nil ? .dark : (s.skinDark.map { $0 ? .dark : .light } ?? scheme))
     }
 
     @ViewBuilder
     private func liveView(_ live: WidgetSnapshot.Live, _ a: Color) -> some View {
         VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 10) {
             HStack(spacing: 8) {
-                Text(live.emojis.isEmpty ? "🐙" : String(live.emojis.prefix(2))).font(.title3)
+                if live.emojis.isEmpty { TakoLogoGlyph(size: 20).foregroundStyle(a) } else { Text(String(live.emojis.prefix(2))).font(.title3) }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(live.phaseLabel).font(TakoFonts.body(11, weight: .bold)).foregroundStyle(a)
                     Text(live.title).font(TakoFonts.heading(family == .systemSmall ? 13 : 15)).lineLimit(1)
@@ -104,7 +130,7 @@ struct SessionWidgetView: View {
                 Spacer()
                 if family != .systemSmall {
                     Button(intent: AddSubstanceIntent()) {
-                        Label(s.tr("Ajouter", "Add"), systemImage: "plus").font(TakoFonts.body(12, weight: .bold))
+                        Label(s.tr("Ajouter", "Add"), image: "takologs.curve").font(TakoFonts.body(12, weight: .bold))
                     }
                     .tint(a)
                 }
@@ -174,7 +200,8 @@ struct ToleranceWidgetView: View {
                 }
             }
         }
-        .containerBackground(for: .widget) { a.opacity(0.08) }
+        .containerBackground(for: .widget) { skinBackground(s, a, soft: true) }
+        .environment(\.colorScheme, WidgetSkin.leather(s.skin) != nil ? .dark : (s.skinDark.map { $0 ? .dark : .light } ?? scheme))
         .widgetURL(URL(string: "takologs://tolerance"))
     }
 }
@@ -200,16 +227,16 @@ struct LockWidgetView: View {
         case .accessoryCircular:
             if let live = s.live, live.end > entry.date {
                 Gauge(value: live.fraction(at: entry.date)) {
-                    Text(live.emojis.isEmpty ? "🐙" : String(live.emojis.prefix(1)))
+                    if live.emojis.isEmpty { TakoLogoGlyph(size: 14) } else { Text(String(live.emojis.prefix(1))) }
                 } currentValueLabel: {
-                    Text(live.emojis.isEmpty ? "🐙" : String(live.emojis.prefix(1)))
+                    if live.emojis.isEmpty { TakoLogoGlyph(size: 18) } else { Text(String(live.emojis.prefix(1))) }
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
                 .widgetURL(URL(string: "takologs://session"))
             } else {
                 ZStack {
                     AccessoryWidgetBackground()
-                    Image(systemName: "plus").font(.title3.weight(.bold))
+                    TakoLogoGlyph(size: 28)
                 }
                 .widgetURL(URL(string: "takologs://add"))
             }
@@ -265,7 +292,7 @@ struct AddSubstanceControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.takohelp.takologs.control.add") {
             ControlWidgetButton(action: AddSubstanceIntent()) {
-                Label("Ajouter une prise", systemImage: "plus.circle.fill")
+                Label("Ajouter une prise", image: "takologs.curve")
             }
         }
         .displayName("Ajouter une substance")

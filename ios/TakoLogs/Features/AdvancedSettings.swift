@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-private struct SettingsPage<C: View>: View {
+struct SettingsPage<C: View>: View {
     let kicker: String
     let title: String
     let icon: String
@@ -19,7 +19,7 @@ private struct SettingsPage<C: View>: View {
     }
 }
 
-private struct SCard<C: View>: View {
+struct SCard<C: View>: View {
     var title: String? = nil
     @ViewBuilder var content: () -> C
     @Environment(\.palette) private var p
@@ -75,8 +75,8 @@ struct PerformanceSettingsView: View {
                     Text(TL("Activé", "On")).tag(AppSettings.Compat.on)
                     Text(TL("Désactivé", "Off")).tag(AppSettings.Compat.off)
                 }.pickerStyle(.segmented)
-                Text(TL("Auto : garde le Liquid Glass et allège seulement les animations sur les iPhone modestes ou en économie d’énergie. Activé : remplace aussi le verre liquide par un matériau léger.",
-                        "Auto: keeps Liquid Glass and only lightens animations on modest iPhones or in Low Power Mode. On: also replaces liquid glass with a light material."))
+                Text(TL("Auto : garde le Liquid Glass ; sur les iPhone modestes ou en économie d’énergie, allège les animations et dessine les longues listes avec un verre plus simple. Activé : remplace aussi le verre liquide par un matériau léger.",
+                        "Auto: keeps Liquid Glass; on modest iPhones or in Low Power Mode, lightens animations and draws long lists with simpler glass. On: also replaces liquid glass with a light material."))
                     .font(.tako(.caption)).foregroundStyle(p.secondary)
                 Label(s.lite ? TL("Actuellement : mode allégé", "Currently: lite mode") : TL("Actuellement : qualité maximale", "Currently: full quality"),
                       systemImage: s.lite ? "leaf.fill" : "sparkles").font(.tako(.footnote, weight: .bold)).foregroundStyle(p.accent)
@@ -89,7 +89,7 @@ struct PerformanceSettingsView: View {
                 Picker("", selection: $s.v.animationFPS) {
                     Text("15").tag(15.0); Text("24").tag(24.0); Text("30").tag(30.0); Text("60").tag(60.0)
                 }.pickerStyle(.segmented)
-                Text(TL("Courbes qui dansent, particules et récepteurs. Moins = plus fluide sur les anciens iPhone.", "Dancing curves, particles and receptors. Lower = smoother on older iPhones."))
+                Text(TL("Courbes qui dansent et récepteurs. Les particules sont gérées par le système. Moins = plus fluide sur les anciens iPhone.", "Dancing curves and receptors. Particles are handled by the system. Lower = smoother on older iPhones."))
                     .font(.tako(.caption)).foregroundStyle(p.secondary)
             }
         }

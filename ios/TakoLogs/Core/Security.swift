@@ -147,7 +147,9 @@ final class AppLock: ObservableObject {
 /// Coupe la Live Activity (mode leurre).
 enum LiveActivityStopper {
     @MainActor static func stop() async {
+        #if !targetEnvironment(macCatalyst)
         for a in Activity<TakoSessionAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+        #endif
     }
 }
 

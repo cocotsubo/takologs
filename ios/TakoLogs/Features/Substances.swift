@@ -5,7 +5,9 @@ import UIKit
 
 func fmtNumber(_ v: Double) -> String {
     if v == v.rounded() && abs(v) < 1e9 { return String(Int(v)) }
-    let s = String(format: "%.2f", v)
+    let places = min(max(AppSettings.shared.v.maxDecimals, 0), 3)
+    if places == 0 { return String(format: "%.0f", v) }
+    let s = String(format: "%.\(places)f", v)
     var out = s
     while out.hasSuffix("0") { out.removeLast() }
     if out.hasSuffix(".") { out.removeLast() }
@@ -24,10 +26,13 @@ struct SubstanceBadge: View {
     var size: CGFloat = 44
 
     var body: some View {
-        Text(emoji)
-            .font(.system(size: size * 0.52))
-            .frame(width: size, height: size)
-            .glassEffect(.regular.tint(color.opacity(0.35)), in: Circle())
+        let icon = Text(emoji).font(.system(size: size * 0.52)).frame(width: size, height: size)
+        if AppSettings.shared.lightRows {
+            icon.background(color.opacity(0.28), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.8))
+        } else {
+            icon.glassEffect(.regular.tint(color.opacity(0.35)), in: Circle())
+        }
     }
 }
 
@@ -59,7 +64,7 @@ struct SubstanceRow: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(radius: 22, interactive: true)
+        .glassRow(radius: 22)
     }
 }
 
@@ -251,6 +256,7 @@ struct SubstanceDetailView: View {
     @EnvironmentObject private var profile: ProfileStore
     @State private var purityMass = "250"
     @State private var purityPct = "65"
+    @State private var durationRoute: String?
 
     enum PWState { case idle, loading, failed, done }
 
@@ -258,6 +264,8 @@ struct SubstanceDetailView: View {
         Group {
             if let s = catalog.substance(slug: slug) {
                 content(s)
+                    .substanceMood(color: catalog.categoryColor(s.category), chemClass: s.chemicalClass,
+                                   danger: s.isHighRisk || catalog.isUltraPotent(s.name))
             } else if !catalog.isLoaded {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -315,17 +323,7 @@ struct SubstanceDetailView: View {
                 }
 
                 section(T("substance.duration"), icon: "timer") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        DurationCurveView(params: s.curve, accent: SessionSummary.unified ? p.accent : prefs.color(for: s, name: s.name, fallback: catColor))
-                        HStack {
-                            durationStat(T("substance.onset"), fmtRange(s.duration.onsetMin))
-                            durationStat(T("substance.peak"), fmtRange(s.duration.peakMin))
-                            durationStat(T("substance.total"), fmtRange(s.duration.totalMin))
-                        }
-                        if let after = s.duration.afterMin {
-                            durationStat(T("substance.after"), fmtRange(after))
-                        }
-                    }
+                    durationSection(s, accent: SessionSummary.unified ? p.accent : prefs.color(for: s, name: s.name, fallback: catColor))
                 }
 
                 let eff = s.displayEffects(lang)
@@ -368,6 +366,8 @@ struct SubstanceDetailView: View {
                 }
 
                 section(T("substance.harmRel"), icon: "chart.bar.fill") {
+                    HarmRadar(items: [(s.name, catColor, [s.harm.physical, s.harm.dependence, s.harm.social])])
+                        .frame(height: 190)
                     VStack(alignment: .leading, spacing: 10) {
                         harmBar(T("harm.physical"), s.harm.physical)
                         harmBar(T("harm.dependence"), s.harm.dependence)
@@ -480,6 +480,9 @@ struct SubstanceDetailView: View {
                     Text(prefs.name(for: s)).font(.tako(.largeTitle, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                     Text(s.displayClass(lang)).font(.tako(.subheadline)).foregroundStyle(p.secondary)
                 }
+                Spacer(minLength: 0)
+                // 60.0 : sa propre molécule, animée, en haut à droite de la fiche
+                SubstanceMoleculeView(slug: s.slug, size: 104)
             }
             let aliases = s.displayAliases(lang)
             if !aliases.isEmpty {
@@ -488,18 +491,6 @@ struct SubstanceDetailView: View {
             HStack(spacing: 8) {
                 TakoChip(text: "\(catalog.categoryEmoji(s.category)) \(catalog.categoryLabel(s.category))", color: color)
                 if !s.chemicalClass.isEmpty { TakoChip(text: s.displayChem(lang)) }
-            }
-            if let url = PWService.moleculeURL(for: s.en?.name ?? s.name) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let img):
-                        img.resizable().scaledToFit().frame(maxHeight: 130)
-                            .padding(10).frame(maxWidth: .infinity)
-                            .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    default:
-                        EmptyView()
-                    }
-                }
             }
             Button { add.requestAdd(substance: s) } label: {
                 Label(T("substance.addToLog"), systemImage: "plus.circle.fill").font(.tako(.headline)).frame(maxWidth: .infinity)
@@ -517,6 +508,61 @@ struct SubstanceDetailView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard()
+    }
+
+    /// 60.0 : durées propres à la substance, voie par voie (PsychonautWiki), sinon celles de la fiche.
+    @ViewBuilder
+    private func durationSection(_ s: Substance, accent: Color) -> some View {
+        let routes = s.pwRoutes
+        let route = routes.contains(durationRoute ?? "") ? durationRoute : PWCurves.table[s.slug].flatMap { PWCurves.defaultRoute($0, hint: s.doses.first.map { Route.normalize($0.route) }) }
+        VStack(alignment: .leading, spacing: 10) {
+            if routes.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(routes, id: \.self) { r in
+                            Button { withAnimation(.snappy) { durationRoute = r } } label: {
+                                Text(Route.label(r)).font(.tako(.caption, weight: .bold))
+                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .foregroundStyle(r == route ? Color.white : p.foreground)
+                                    .background(Capsule().fill(r == route ? accent : p.foreground.opacity(0.08)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            if let route, let ph = PWCurves.phases(slug: s.slug, route: route)?.phases {
+                DurationCurveView(params: PWCurves.params(ph) ?? s.curve, accent: accent).id(route)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 10) {
+                    if let v = ph.onset { durationStat(TL("Délai", "Onset"), fmtRange(v)) }
+                    if let v = ph.comeup { durationStat(TL("Montée", "Come-up"), fmtRange(v)) }
+                    if let v = ph.peak { durationStat(T("substance.peak"), fmtRange(v)) }
+                    if let v = ph.offset { durationStat(TL("Descente", "Offset"), fmtRange(v)) }
+                    if let v = ph.total { durationStat(T("substance.total"), fmtRange(v)) }
+                    if let v = ph.after { durationStat(T("substance.after"), fmtRange(v)) }
+                }
+                if let url = s.pwEntry?.url.flatMap(URL.init(string:)) {
+                    Link(destination: url) {
+                        Label(TL("Durées \(Route.label(route).lowercased()) : ", "\(Route.label(route)) durations: ") + PWCurves.attribution, systemImage: "link")
+                            .font(.tako(.caption2)).foregroundStyle(p.secondary)
+                    }
+                }
+            } else {
+                DurationCurveView(params: s.curve, accent: accent)
+                HStack {
+                    durationStat(T("substance.onset"), fmtRange(s.duration.onsetMin))
+                    durationStat(T("substance.peak"), fmtRange(s.duration.peakMin))
+                    durationStat(T("substance.total"), fmtRange(s.duration.totalMin))
+                }
+                if let after = s.duration.afterMin {
+                    durationStat(T("substance.after"), fmtRange(after))
+                }
+                Text(TL("Durées types de la famille : pas encore de données propres à cette substance.", "Typical durations for this family: no substance-specific data yet."))
+                    .font(.tako(.caption2)).foregroundStyle(p.secondary)
+            }
+            Text(TL("Estimation théorique, pas une mesure dans ton corps.", "Theoretical estimate, not a measurement in your body."))
+                .font(.tako(.caption2)).foregroundStyle(p.secondary.opacity(0.8))
+        }
     }
 
     private func durationStat(_ label: String, _ value: String) -> some View {

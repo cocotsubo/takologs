@@ -155,3 +155,46 @@ public struct MultiSessionCurveView: View {
         }
     }
 }
+
+
+// MARK: - Logo (cloche) partagé — app, widgets, Live Activity, montre (v51.3)
+
+/// La cloche du logo TakoLogs, en coordonnées du carré donné (même tracé que l'icône).
+public struct TakoBellShape: Shape {
+    public init() {}
+    public func path(in rect: CGRect) -> Path {
+        let n = 64
+        let pts: [CGPoint] = (0..<n).map { i in
+            let u = Double(i) / Double(n - 1)
+            let peakAt = 0.42
+            let h = u < peakAt ? CurveMath.smooth(u / peakAt) : CurveMath.smooth((1 - u) / (1 - peakAt))
+            return CGPoint(x: rect.minX + (0.17 + 0.66 * u) * rect.width, y: rect.minY + (0.64 - 0.35 * h) * rect.height)
+        }
+        var path = Path()
+        path.move(to: pts[0])
+        for i in 1..<n {
+            let mid = CGPoint(x: (pts[i - 1].x + pts[i].x) / 2, y: (pts[i - 1].y + pts[i].y) / 2)
+            path.addQuadCurve(to: mid, control: pts[i - 1])
+        }
+        path.addLine(to: pts[n - 1])
+        return path
+    }
+}
+
+/// Pictogramme du logo (la courbe seule), centré et à la taille d'un symbole : remplace « + » et 🐙.
+/// Prend la couleur de premier plan courante (`foregroundStyle`).
+public struct TakoLogoGlyph: View {
+    public var size: CGFloat
+    public var weight: CGFloat
+    public init(size: CGFloat = 20, weight: CGFloat = 0.13) { self.size = size; self.weight = weight }
+    public var body: some View {
+        // La cloche occupe 66 % × 35 % de son carré : on l'agrandit (×1,36) et on la recentre.
+        let k: CGFloat = 1.36
+        TakoBellShape()
+            .stroke(style: StrokeStyle(lineWidth: size * weight, lineCap: .round, lineJoin: .round))
+            .frame(width: size * k, height: size * k)
+            .offset(y: size * k * (0.5 - 0.465))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}

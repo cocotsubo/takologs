@@ -24,6 +24,60 @@ extension View {
     func takoField() -> some View { modifier(TakoFieldStyle()) }
 }
 
+/// Règle du serveur (signup et reset-password) : 8 à 128 caractères.
+/// Comptés comme le serveur le plus strict, pour ne jamais annoncer « bon » un mot de passe qu'il refuserait.
+enum PasswordRule {
+    static let minimum = 8
+    static func count(_ s: String) -> Int { s.unicodeScalars.count }
+    static func isValid(_ s: String) -> Bool { count(s) >= minimum && s.utf16.count <= 128 }
+}
+
+/// Mot de passe avec bouton « afficher » et, pour un nouveau mot de passe, le nombre de caractères restants.
+struct TakoPasswordField: View {
+    @Binding var text: String
+    /// Inscription ou réinitialisation (la longueur minimale est alors affichée).
+    var isNew = false
+    @Environment(\.palette) private var p
+    @State private var visible = false
+    @FocusState private var focus: Bool
+
+    private var placeholder: String { isNew ? T("login.passwordPh") : T("login.password") }
+    private var hint: String {
+        let n = PasswordRule.count(text), missing = PasswordRule.minimum - n
+        if n == 0 { return TL("8 caractères minimum", "At least 8 characters") }
+        if missing > 0 { return missing == 1 ? TL("Encore 1 caractère", "1 more character") : TL("Encore \(missing) caractères", "\(missing) more characters") }
+        return PasswordRule.isValid(text) ? TL("Longueur suffisante", "Long enough") : TL("128 caractères maximum", "128 characters maximum")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Group {
+                    if visible { TextField(placeholder, text: $text) } else { SecureField(placeholder, text: $text) }
+                }
+                .textContentType(isNew ? .newPassword : .password)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .focused($focus)
+                Button {
+                    let wasFocused = focus
+                    visible.toggle()
+                    if wasFocused { Task { @MainActor in focus = true } }
+                } label: {
+                    Image(systemName: visible ? "eye.slash" : "eye").foregroundStyle(p.secondary).frame(width: 32, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(visible ? TL("Masquer le mot de passe", "Hide password") : TL("Afficher le mot de passe", "Show password"))
+            }
+            .takoField()
+            if isNew {
+                Label(hint, systemImage: PasswordRule.isValid(text) ? "checkmark.circle.fill" : "circle")
+                    .font(.tako(.caption, weight: .semibold))
+                    .foregroundStyle(PasswordRule.isValid(text) ? p.good : p.secondary)
+            }
+        }
+    }
+}
+
 /// Lot 02 : valeur numérique avec boutons − / + animés et unité (quantités, durées, heures…).
 struct TakoValueField: View {
     let label: String

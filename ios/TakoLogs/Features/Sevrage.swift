@@ -88,7 +88,7 @@ struct SevrageView: View {
                 RiskBanner(kind: .caution, title: TL("Certains sevrages demandent un médecin", "Some withdrawals need a doctor"),
                            message: TL("Arrêter brutalement l’alcool, les benzodiazépines, le GHB/GBL ou les opioïdes après un usage régulier peut être dangereux (convulsions, malaises). Parles-en à un médecin ou à un CSAPA avant.",
                                        "Stopping alcohol, benzodiazepines, GHB/GBL or opioids abruptly after regular use can be dangerous (seizures, collapse). Talk to a doctor or an addiction service first."))
-                Button { editing = SevrageGoal(substance: "") } label: { Label(TL("Nouvel objectif", "New goal"), systemImage: "plus").frame(maxWidth: .infinity) }
+                Button { editing = SevrageGoal(substance: ""); Trophies.shared.event(.sevrageGoal) } label: { Label(TL("Nouvel objectif", "New goal"), systemImage: "plus").frame(maxWidth: .infinity) }
                     .buttonStyle(.glassProminent)
                 if store.goals.isEmpty {
                     EmptyStateView(icon: "flag.checkered", title: TL("Aucun objectif pour l’instant", "No goal yet"),

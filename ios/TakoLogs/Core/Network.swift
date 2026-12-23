@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import CommonCrypto
 import SwiftUI
 import UIKit
 
@@ -75,14 +76,15 @@ enum NetError: LocalizedError {
     }
 }
 
-private func jsonRequest(_ url: URL, method: String = "POST", body: [String: Any]? = nil, bearer: String? = nil, timeout: TimeInterval = 25) async throws -> (Data, Int) {
+func jsonRequest(_ url: URL, method: String = "POST", body: [String: Any]? = nil, rawBody: Data? = nil, bearer: String? = nil, timeout: TimeInterval = 25) async throws -> (Data, Int) {
     var req = URLRequest(url: url, timeoutInterval: timeout)
     req.httpMethod = method
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     req.setValue("application/json", forHTTPHeaderField: "Accept")
     req.setValue("TakoLogs-iOS/1.0", forHTTPHeaderField: "User-Agent")
     if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
-    if let body { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
+    if let rawBody { req.httpBody = rawBody }
+    else if let body { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
     let (data, resp) = try await URLSession.shared.data(for: req, delegate: KeepMethodRedirect())
     return (data, (resp as? HTTPURLResponse)?.statusCode ?? 0)
 }
@@ -152,6 +154,7 @@ final class AccountStore: ObservableObject {
         case "invalid_email": return TL("Adresse e-mail invalide.", "Invalid email address.")
         case "invalid_name": return TL("Indique un prénom ou pseudo (1 à 80 caractères).", "Enter a name (1–80 characters).")
         case "missing": return TL("Remplis tous les champs.", "Please fill in all fields.")
+        case "invalid_input": return TL("Lien ou mot de passe invalide.", "Invalid link or password.")
         case "email_not_verified": return TL("Confirme d’abord ton adresse e-mail (lien reçu par mail).", "Please verify your email first (link sent by email).")
         case "missing_resend_key": return TL("Le serveur ne peut pas envoyer d’e-mail (clé Resend manquante).", "The server can’t send emails (missing Resend key).")
         default: return T("login.errGeneric")
@@ -189,12 +192,31 @@ final class AccountStore: ObservableObject {
     private func parseUser(_ obj: [String: Any]) -> AccountUser? {
         guard let u = obj["user"] as? [String: Any] else { return nil }
         let email = (u["email"] as? String) ?? ""
-        return AccountUser(id: (u["id"] as? String) ?? email, email: email, name: (u["name"] as? String) ?? email)
+        // 51.4 : le serveur des comptes renvoie un id numérique.
+        let id = (u["id"] as? String) ?? (u["id"] as? NSNumber).map { "\($0)" } ?? email
+        return AccountUser(id: id, email: email, name: (u["name"] as? String) ?? email)
     }
 
     func login(email: String, password: String) async throws {
         busy = true; defer { busy = false }
-        let obj = try await call("login", ["email": email.lowercased(), "password": password])
+        let mail = email.trimmingCharacters(in: .whitespaces).lowercased()
+        // 51.4 : les comptes TakoLogs (site et app) sont gérés par le serveur takologs-beta, qui reçoit le mot de passe
+        // en HTTPS et le hache lui-même. tako-api relaie la demande. Avant, l'app dérivait une clé PBKDF2 pour tako-api,
+        // dont la base ne contenait aucun des vrais comptes : la connexion échouait toujours.
+        do {
+            let obj = try await call("login", ["email": mail, "password": password])
+            if let t = obj["token"] as? String, let u = parseUser(obj) { store(token: t, user: u); return }
+        } catch NetError.server(let code) where code != "invalid_credentials" && code != "missing" {
+            throw NetError.server(code)
+        } catch NetError.server {
+            // invalid_credentials / missing : on tente l'ancien compte « KDF » de tako-api (comptes créés par l'app 51.2.1).
+        }
+        let k = try await call("get-kdf", ["email": mail])
+        guard let kdf = k["kdf"] as? [String: Any], let salt = kdf["salt"] as? String,
+              let iter = (kdf["iter"] as? Int) ?? (kdf["iter"] as? NSNumber)?.intValue,
+              let saltData = Data(base64Encoded: salt),
+              let dk = PasswordKDF.derive(password, salt: saltData, iterations: iter) else { throw NetError.invalid }
+        let obj = try await call("login", ["email": mail, "dk": dk.base64EncodedString()])
         guard let t = obj["token"] as? String, let u = parseUser(obj) else { throw NetError.invalid }
         store(token: t, user: u)
     }
@@ -205,7 +227,9 @@ final class AccountStore: ObservableObject {
         busy = true; defer { busy = false }
         let n = name.trimmingCharacters(in: .whitespaces)
         let finalName = n.isEmpty ? (ProfileStore.shared.name.isEmpty ? String(email.split(separator: "@").first ?? "Tako") : ProfileStore.shared.name) : n
-        let obj = try await call("signup", ["email": email.lowercased(), "name": finalName, "password": password])
+        guard password.count >= 8 else { throw NetError.server("weak_password") }
+        // 51.4 : inscription sur le serveur des comptes TakoLogs (le même que le site).
+        let obj = try await call("signup", ["email": email.trimmingCharacters(in: .whitespaces).lowercased(), "name": finalName, "password": password])
         return (obj["emailSent"] as? Bool) ?? false
     }
 
@@ -216,6 +240,7 @@ final class AccountStore: ObservableObject {
 
     func reset(token: String, password: String) async throws {
         busy = true; defer { busy = false }
+        guard password.count >= 8 else { throw NetError.server("weak_password") }
         _ = try await call("reset-password", ["token": token, "password": password])
     }
 
@@ -249,7 +274,12 @@ final class AccountStore: ObservableObject {
         syncStatus = TL("Synchronisation…", "Syncing…")
         do {
             let (data, status) = try await jsonRequest(ServerConfig.endpoint("journal-api.php"), method: "GET", bearer: token)
-            if status == 401 { await logout(); syncStatus = nil; return }
+            // 51.4 : la synchro du journal (tako-api) ne reconnaît pas encore les sessions du serveur des comptes.
+            // On ne déconnecte plus : le compte reste ouvert, seule la synchro est indisponible.
+            if status == 401 {
+                syncStatus = TL("Synchro du journal indisponible pour l’instant (ton compte reste connecté).", "Journal sync unavailable for now (you stay signed in).")
+                return
+            }
             if let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                let remote = obj["journal"] as? [String: Any], !remote.isEmpty,
                let rdata = try? JSONSerialization.data(withJSONObject: remote),
@@ -257,10 +287,12 @@ final class AccountStore: ObservableObject {
                 journal.merge(remoteDB, lastSync: lastSync)
             }
             journal.flush()
-            guard let local = try? JSONEncoder().encode(journal.db),
-                  let dict = try JSONSerialization.jsonObject(with: local) as? [String: Any] else { throw NetError.invalid }
-            let body: [String: Any] = ["token": token, "journal": dict, "updatedAt": Int(Date().timeIntervalSince1970)]
-            let (_, st2) = try await jsonRequest(ServerConfig.endpoint("journal-api.php"), body: body, bearer: token)
+            let snapshot = journal.db
+            let payload = try await Task.detached(priority: .utility) { () throws -> Data in
+                struct Body: Encodable { var token: String; var journal: JournalDB; var updatedAt: Int }
+                return try JSONEncoder().encode(Body(token: token, journal: snapshot, updatedAt: Int(Date().timeIntervalSince1970)))
+            }.value
+            let (_, st2) = try await jsonRequest(ServerConfig.endpoint("journal-api.php"), rawBody: payload, bearer: token)
             guard (200..<300).contains(st2) else { throw NetError.invalid }
             lastSync = Date()
             UserDefaults.standard.set(lastSync!.timeIntervalSince1970, forKey: "takologs-last-sync")
@@ -489,4 +521,36 @@ func downscaledJPEG(_ image: UIImage, maxSide: CGFloat = 960, quality: CGFloat =
     let renderer = UIGraphicsImageRenderer(size: target)
     let img = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
     return img.jpegData(compressionQuality: quality)
+}
+
+
+// MARK: - Dérivation du mot de passe (format du Worker tako-api)
+//
+// Le serveur stocke « pbkdf2$<itérations>$<sel base64>$<clé base64> » et compare la clé à la connexion.
+// PBKDF2-HMAC-SHA256, mot de passe en UTF-8, sel de 16 octets, clé de 32 octets.
+enum PasswordKDF {
+    static let iterations = 310_000
+
+    static func derive(_ password: String, salt: Data, iterations: Int, length: Int = 32) -> Data? {
+        let pw = Array(password.utf8)
+        var out = [UInt8](repeating: 0, count: length)
+        let status = salt.withUnsafeBytes { s -> Int32 in
+            pw.withUnsafeBufferPointer { p in
+                p.baseAddress!.withMemoryRebound(to: Int8.self, capacity: pw.count) { pp in
+                    CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), pp, pw.count,
+                                         s.bindMemory(to: UInt8.self).baseAddress, salt.count,
+                                         CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), UInt32(iterations),
+                                         &out, length)
+                }
+            }
+        }
+        return status == kCCSuccess ? Data(out) : nil
+    }
+
+    static func makeHash(_ password: String) -> String? {
+        var salt = [UInt8](repeating: 0, count: 16)
+        guard SecRandomCopyBytes(kSecRandomDefault, salt.count, &salt) == errSecSuccess,
+              let dk = derive(password, salt: Data(salt), iterations: iterations) else { return nil }
+        return "pbkdf2$\(iterations)$\(Data(salt).base64EncodedString())$\(dk.base64EncodedString())"
+    }
 }

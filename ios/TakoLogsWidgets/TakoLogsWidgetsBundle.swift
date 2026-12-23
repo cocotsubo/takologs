@@ -10,6 +10,7 @@ struct TakoLogsWidgetsBundle: WidgetBundle {
         SessionWidget()
         ToleranceWidget()
         LockScreenWidget()
+        ContactsWidget()
         AddSubstanceControl()
         OpenSessionControl()
         TakoChatControl()

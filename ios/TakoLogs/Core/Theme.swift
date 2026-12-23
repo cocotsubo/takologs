@@ -113,6 +113,9 @@ final class ThemeStore: ObservableObject {
         ThemePreset(id: "mono", name: "Mono", hue: -1, emoji: "◐"),
     ]
 
+    /// Thème par défaut de l'app (51.2).
+    static let defaultFantasy = "camel"
+
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.key),
            let s = Self.decodeMerged(data) {
@@ -121,7 +124,18 @@ final class ThemeStore: ObservableObject {
             var s = ThemeSettings()
             // Reprend la teinte du site si elle a été importée.
             if let h = UserDefaults.standard.object(forKey: "takologs-accent-hue") as? Double { s.hue = h }
+            // 51.2 : Camel est le thème par défaut (son icône est le logo officiel).
+            else { s.fantasy = Self.defaultFantasy }
             settings = s
+        }
+        // 51.2 : passe une fois sur Camel ceux qui n'avaient jamais touché au thème (Sable d'origine, sans accent ni fond).
+        if !UserDefaults.standard.bool(forKey: "takologs-default-camel-v1") {
+            UserDefaults.standard.set(true, forKey: "takologs-default-camel-v1")
+            let untouched = ThemeSettings()
+            if settings.fantasy == nil, settings.hue == untouched.hue, settings.accentHex == nil,
+               settings.background1Hex == nil, !settings.hasWallpaper {
+                settings.fantasy = Self.defaultFantasy
+            }
         }
         // v3 (passe 5) : Josefin partout. Un ancien choix « Arrondie / Standard / Serif / Mono » mettait tout le texte
         // en police système (seuls quelques titres restaient en Josefin). On repasse une fois sur la police TakoLogs ;
@@ -176,7 +190,9 @@ final class ThemeStore: ObservableObject {
     }
 
     func reset() {
-        settings = ThemeSettings()
+        var s = ThemeSettings()
+        s.fantasy = Self.defaultFantasy
+        settings = s
         setWallpaper(nil)
     }
 
@@ -189,6 +205,7 @@ final class ThemeStore: ObservableObject {
 
     var preferredScheme: ColorScheme? {
         if fantasyTheme?.forceDark == true { return .dark }
+        if fantasyTheme?.forceLight == true { return .light }
         switch settings.appearance {
         case .system: return nil
         case .light: return .light
@@ -202,7 +219,7 @@ final class ThemeStore: ObservableObject {
     /// Teinte effective (déduite de la couleur personnalisée si définie).
     var effectiveHue: Double {
         if isOLED { return -1 }
-        if let hex = fantasyTheme?.accent ?? settings.accentHex {
+        if let hex = settings.accentHex ?? fantasyTheme?.accent {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             UIColor(Color(hex: hex)).getRed(&r, green: &g, blue: &b, alpha: &a)
             var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0
@@ -215,8 +232,25 @@ final class ThemeStore: ObservableObject {
     // MARK: Palette (mêmes formules HSL que les variables CSS du site)
 
     func palette(dark: Bool) -> Palette {
-        if let f = fantasyTheme { return f.palette(dark: dark, glassTint: settings.glassTint) }
-        return Self.makePalette(settings, dark: dark)
+        var pal: Palette
+        if let f = fantasyTheme {
+            pal = f.palette(dark: dark, glassTint: settings.glassTint)
+            // 51.3 : la couleur d'accent choisie à la main s'applique aussi sur les thèmes (Camel, Néon…).
+            // Avant, un thème ignorait complètement l'accent personnalisé.
+            if let hex = settings.accentHex {
+                let acc = Color(hex: hex)
+                pal.accent = acc
+                pal.accentSoft = acc.opacity(0.18)
+                pal.glassTint = acc.opacity(0.08 + 0.3 * settings.glassTint)
+            }
+        } else {
+            pal = Self.makePalette(settings, dark: dark)
+        }
+        // 51.3 : contraste renforcé (Affichage personnalisé).
+        if AppSettings.shared.v.highContrast {
+            pal.secondary = pal.foreground.opacity(0.86)
+        }
+        return pal
     }
 
     static func makePalette(_ st: ThemeSettings, dark: Bool) -> Palette {

@@ -1,9 +1,27 @@
-# TakoLogs iOS — 50.0
+# TakoLogs iOS — 60.0
+
+## 17e passe — version 60.0
+Voir `LOT-17-V60-TAKOAPP.md` : TakoApp (messages vocaux, partage de session, fonds d’écran, appels chiffrés, Salon, raccourcis contacts), molécules 3D animées sur les fiches, articles en blocs, nouveaux thèmes, prise sur un intervalle de temps.
+
+## 15e passe — version 51.4
+Voir `LOT-15-V51.4-SITE-ADMIN-DEMO.md` : coupure noire du thème Skeuomorphisme, connexion réparée, couleur d’accent libre, affichage personnalisé, mode démo, contact, newsletter, console admin du propriétaire.
+
+## 13e passe — version 51.2.1
+Voir `LOT-13-PLUS-TAKODAY-TAKOCLOUD.md` : onglet Plus repensé (Compte, Mon TakoLogs, Réglages, Fonctions), 9 thèmes, Local / TakoCloud, gestionnaire TakoCloud, TakoDay en stories, boissons alcoolisées, graphiques des dommages, fiches animées. **À déployer : `server-patch/files-api.php`.**
+
+## 12e passe — version 51.2
+Voir `LOT-12-COURBES-CAMEL-INTRO.md` : courbes alignées sur PsychonautWiki Journal / Piru, thème Camel par défaut et logo officiel, écran de chargement animé.
+
+## Correctif 51.1
+Inscription : l’app annonçait 6 caractères pour le mot de passe alors que le serveur en exige 8. Textes corrigés, bouton pour afficher le mot de passe, nombre de caractères restants.
 
 App SwiftUI native (iOS 26, Liquid Glass) + widgets + Live Activity + Apple Watch.
 
 ## Lot 01 — stabilisation (13/12/2026)
 Voir `LOT-01-STABILISATION.md` : crash des notifications, liens profonds, boutons écran verrouillé / Centre de contrôle, scan Pharmacie, Liquid Glass, thème après mise à jour, Josefin, personnalisation des substances.
+
+## 11e passe — version 51.0
+Voir `LOT-11-FLUIDITE-THEMES-PARTAGE.md` : journal allégé pour les longues listes, thèmes GTA VI / Gold / Breaking Bad / Matrix, session partagée et récits publics.
 
 ## 10e passe
 Voir `LOT-10-SUITE.md` : substances personnalisées (création, modification, import/export PW Journal) et état des tâches bloquées.

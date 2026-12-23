@@ -45,14 +45,29 @@ struct ChatView: View {
         .navigationTitle(T("chat.title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { showingLog = true } label: { Image(systemName: "list.bullet.clipboard") }
-                    .accessibilityLabel(TL("Actions de TakoAI", "TakoAI actions"))
+            // 51.9.2 : Tako AI est une discussion de TakoApp (retour à la messagerie par la flèche).
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 8) {
+                    TakoAIAvatar(size: 32)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Tako AI").font(.tako(.subheadline, weight: .bold)).foregroundStyle(p.foreground)
+                        Text(busy ? TL("écrit…", "typing…") : TL("assistant réduction des risques", "harm reduction assistant"))
+                            .font(.tako(.caption2)).foregroundStyle(busy ? p.accent : p.secondary)
+                    }
+                }
             }
-            if !turns.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { Button(T("chat.clear")) { turns = [] } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { showingLog = true } label: { Label(TL("Actions de TakoAI", "TakoAI actions"), systemImage: "list.bullet.clipboard") }
+                    if !turns.isEmpty {
+                        Button(role: .destructive) { turns = [] } label: { Label(T("chat.clear"), systemImage: "trash") }
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
             }
         }
+        .toolbar(.hidden, for: .tabBar)
+        .onAppear { router.inConversation = true }
+        .onDisappear { router.inConversation = false }
         .sheet(isPresented: $showingLog) { TakoAILogSheet() }
         .onChange(of: photo) { _, item in Task { await handlePhoto(item) } }
         .onAppear { consumeDraft() }
@@ -138,6 +153,13 @@ struct ChatView: View {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !busy else { return }
         input = ""
+        Trophies.shared.event(.askAI)
+        // 51.2.1 : code développeur. Comparé par empreinte, jamais affiché, jamais envoyé au serveur.
+        if DevMode.matches(text) {
+            UserDefaults.standard.set(true, forKey: DevMode.key)
+            turns.append(ChatTurn(role: "assistant", content: TL("🛠️ Espace développeur débloqué. Tu le trouves en bas de l'onglet Plus.", "🛠️ Developer space unlocked. It's at the bottom of the More tab.")))
+            return
+        }
         turns.append(ChatTurn(role: "user", content: text))
         if let local = localIntent(text) { turns.append(ChatTurn(role: "assistant", content: local)); return }
         busy = true
@@ -242,8 +264,22 @@ struct ChatView: View {
         // Thème fantaisie : « mets le thème Noël »
         if n.contains("theme") || n.contains("mets") || n.contains("passe") {
             let keys: [(String, String)] = [("noel", "noel"), ("christmas", "noel"), ("amour", "amour"), ("love", "amour"), ("labo", "labo"),
-                                            ("oled", "oled"), ("halloween", "halloween"), ("neon", "neon"), ("galax", "galaxie"), ("eden", "eden")]
-            if let k = keys.first(where: { n.contains($0.0) }), let f = FantasyTheme.find(k.1) {
+                                            ("oled", "oled"), ("halloween", "halloween"), ("neon", "neon"), ("galax", "galaxie"), ("eden", "eden"), ("camel", "camel"),
+                                            ("gta", "gta6"), ("vice city", "gta6"), ("theme gold", "gold"), ("breaking", "breakingbad"), ("heisenberg", "breakingbad"), ("matrix", "matrix")]
+            // 51.2.1 : ces noms sont aussi des substances (LSD, weed…) : il faut le mot « thème » pour éviter « mets 100 µg de LSD ».
+            let themeOnly: [(String, String)] = n.contains("theme") ? [("lgbt", "pride"), ("fierte", "pride"), ("pride", "pride"), ("minimal", "minimal"),
+                ("astronaute", "astronaute"), ("lsd", "lsd"), ("psyche", "lsd"), ("neige", "neige"), ("snow", "neige"), ("weed", "weed"),
+                ("cyberpunk", "cyberpunk"), ("developpeur", "developpeur"), ("developer", "developpeur"), ("cuir noir", "cuirnoir"), ("hermes", "hermes"), ("cuir", "hermes"), ("bolide", "bolide"), ("course", "bolide"),
+                ("coucher", "coucher"), ("sunset", "coucher"), ("bliss", "bliss"), ("purple", "purpledrank"), ("aero", "aero"), ("sable", "sable"), ("feu", "feu"), ("skeuo", "skeuo"), ("ios 6", "skeuo")] : []
+            if let k = (themeOnly + keys).first(where: { n.contains($0.0) }), let f = FantasyTheme.find(k.1) {
+                // 51.9 : thème verrouillé → on indique comment l'obtenir.
+                if !ThemeShop.shared.isUnlocked(f.id) {
+                    let t = ThemeShop.shared.trophy(for: f.id)
+                    let how = t.map { TL("le trophée « \($0.title) » (\($0.detail.lowercased()))", "the “\($0.title)” trophy (\($0.detail.lowercased()))") } ?? ""
+                    let buy = ThemeShop.shared.price(for: f.id).map { TL(" ou l'acheter (\($0))", " or buy it (\($0))") } ?? ""
+                    return TL("🔒 Le thème **\(f.name)** est verrouillé. Débloque-le avec \(how)\(buy) depuis Personnaliser.",
+                              "🔒 The **\(f.name)** theme is locked. Unlock it with \(how)\(buy) from Customize.")
+                }
                 withAnimation { theme.settings.fantasy = f.id }
                 IconStore.shared.apply(f.icon)
                 TakoAILog.add(TL("Thème \(f.name) activé", "\(f.name) theme on"))
@@ -356,5 +392,9 @@ struct ChatView: View {
     private func saveHistory() {
         let light = turns.suffix(40).map { t -> ChatTurn in var c = t; c.imageData = nil; return c }
         if let d = try? JSONEncoder().encode(Array(light)) { UserDefaults.standard.set(d, forKey: Self.historyKey) }
+        // 51.9.2 : heure du dernier échange, affichée dans la liste TakoApp.
+        UserDefaults.standard.set(turns.isEmpty ? nil : Date(), forKey: Self.lastActivityKey)
     }
+
+    static let lastActivityKey = "takologs-takoai-last"
 }

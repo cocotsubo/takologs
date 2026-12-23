@@ -19,9 +19,21 @@ struct CustomSubstance: Codable, Identifiable, Hashable {
     var strong: Double = 0
     var heavy: Double = 0
     var onsetMin: Double = 30
+    /// Durée du pic (sens PsychonautWiki). Avant la version 51.2, c'était l'heure de début du pic.
     var peakMin: Double = 90
     var totalMin: Double = 240
     var notes: String = ""
+    /// nil = fiche enregistrée avant 51.2 (peakMin = début du pic), convertie au chargement.
+    var peakIsDuration: Bool? = true
+
+    /// Ancien format : convertit « début du pic » en « durée du pic » (même plateau que l'ancien modèle).
+    mutating func migratePeak() {
+        guard peakIsDuration != true else { return }
+        let peakStart = max(onsetMin + 1, peakMin)
+        let total = max(peakStart + 1, totalMin)
+        peakMin = max(5, ((total - peakStart) / 2 / 5).rounded() * 5)
+        peakIsDuration = true
+    }
 
     var slug: String { "custom-" + id.lowercased() }
 
@@ -29,15 +41,17 @@ struct CustomSubstance: Codable, Identifiable, Hashable {
     var substance: Substance {
         let doses = (threshold + light + common + strong + heavy) > 0
             ? [DoseRange(route: route, threshold: threshold, light: light, common: common, strong: strong, heavy: heavy, unit: unit)] : []
-        let peakStart = max(onsetMin + 1, peakMin)
-        let total = max(peakStart + 1, totalMin)
+        var c = self
+        c.migratePeak()
+        let peak = max(1, c.peakMin)
+        let total = max(onsetMin + peak + 2, totalMin)
         return Substance(
             slug: slug, name: name.trimmingCharacters(in: .whitespaces),
             aliases: aliases.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
             category: category, chemicalClass: "", psychoactiveClass: TL("Substance personnalisée", "Custom substance"),
             summary: description.isEmpty ? TL("Substance créée par toi. Les doses et durées sont celles que tu as saisies.", "Substance you created. Doses and durations are the ones you entered.") : description,
             doses: doses,
-            duration: DurationRanges(onsetMin: [onsetMin, onsetMin], peakMin: [peakStart, peakStart], totalMin: [total, total], afterMin: nil),
+            duration: DurationRanges(onsetMin: [onsetMin, onsetMin], peakMin: [peak, peak], totalMin: [total, total], afterMin: nil),
             effects: EffectLists(), neurotransmitters: [],
             interactions: InteractionLists(dangerous: [], caution: []),
             harm: HarmScores(physical: 0, dependence: 0, social: 0),
@@ -58,7 +72,8 @@ final class CustomSubstanceStore: ObservableObject {
     }
 
     nonisolated static func loadItems() -> [CustomSubstance] {
-        guard let d = try? Data(contentsOf: url), let list = try? JSONDecoder().decode([CustomSubstance].self, from: d) else { return [] }
+        guard let d = try? Data(contentsOf: url), var list = try? JSONDecoder().decode([CustomSubstance].self, from: d) else { return [] }
+        for i in list.indices { list[i].migratePeak() }   // fiches d'avant 51.2 : « début du pic » → « durée du pic »
         return list
     }
     /// Lu par le catalogue au chargement.
@@ -132,7 +147,7 @@ struct CustomSubstanceSheet: View {
                 }
                 Section(TL("Durée (minutes)", "Duration (minutes)")) {
                     Stepper(TL("Montée : \(Int(item.onsetMin)) min", "Onset: \(Int(item.onsetMin)) min"), value: $item.onsetMin, in: 1...600, step: 5)
-                    Stepper(TL("Début du pic : \(Int(item.peakMin)) min", "Peak starts: \(Int(item.peakMin)) min"), value: $item.peakMin, in: 2...1200, step: 5)
+                    Stepper(TL("Durée du pic : \(SessionSummary.durationText(item.peakMin * 60))", "Peak lasts: \(SessionSummary.durationText(item.peakMin * 60))"), value: $item.peakMin, in: 5...2880, step: 5)
                     Stepper(TL("Durée totale : \(SessionSummary.durationText(item.totalMin * 60))", "Total: \(SessionSummary.durationText(item.totalMin * 60))"), value: $item.totalMin, in: 10...4320, step: 15)
                     DurationCurveView(params: item.substance.curve, accent: color, height: 70)
                 }

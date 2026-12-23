@@ -3,7 +3,14 @@ import ActivityKit
 
 /// Attributs de la Live Activity "session en cours" (écran verrouillé + Dynamic Island).
 /// Ce fichier est compilé dans l'app ET dans l'extension de widgets.
-public struct TakoSessionAttributes: ActivityAttributes {
+#if targetEnvironment(macCatalyst)
+/// Mac : pas de Live Activity, on garde la même structure de données.
+public protocol TakoActivityAttributesBase: Codable {}
+#else
+public typealias TakoActivityAttributesBase = ActivityAttributes
+#endif
+
+public struct TakoSessionAttributes: TakoActivityAttributesBase {
     public struct ContentState: Codable, Hashable {
         public var title: String
         public var emojis: String
@@ -30,6 +37,11 @@ public struct TakoSessionAttributes: ActivityAttributes {
         /// Passe 9 : une courbe par substance (≤ 3) et sa couleur (#rrggbb). Vide = courbe unique couleur du thème.
         public var seriesPoints: [[Double]] = []
         public var seriesColors: [String] = []
+        /// 51.6 : thème de l'app (habillage cuir…) et accent du thème (#rrggbb, vide = teinte `hue`).
+        public var skin: String = ""
+        public var accentHex: String = ""
+        /// 51.9 : dégradé du thème pour la Live Activity.
+        public var skinColors: [String] = []
 
         public init(title: String, emojis: String, substances: String, phaseLabel: String, phase: String,
                     points: [Double], start: Date, end: Date, nowFraction: Double, hue: Double, count: Int, bpm: Int = 0,
@@ -54,7 +66,7 @@ public struct TakoSessionAttributes: ActivityAttributes {
 
         enum CodingKeys: String, CodingKey {
             case title, emojis, substances, phaseLabel, phase, points, start, end, nowFraction, hue, count, bpm, music, trackTitle, levels, endsLabel
-            case seriesPoints, seriesColors
+            case seriesPoints, seriesColors, skin, accentHex, skinColors
         }
 
         public init(from decoder: Decoder) throws {
@@ -77,6 +89,9 @@ public struct TakoSessionAttributes: ActivityAttributes {
             endsLabel = (try? c.decode(String.self, forKey: .endsLabel)) ?? "Fin dans"
             seriesPoints = (try? c.decode([[Double]].self, forKey: .seriesPoints)) ?? []
             seriesColors = (try? c.decode([String].self, forKey: .seriesColors)) ?? []
+            skin = (try? c.decode(String.self, forKey: .skin)) ?? ""
+            accentHex = (try? c.decode(String.self, forKey: .accentHex)) ?? ""
+            skinColors = (try? c.decode([String].self, forKey: .skinColors)) ?? []
         }
     }
 

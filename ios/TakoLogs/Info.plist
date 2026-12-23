@@ -16,7 +16,7 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Pour lire la musique de ta session depuis Apple Music et faire danser la courbe.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Pour scanner les boîtes de médicaments de Ma pharmacie, et pour que TakoAI estime une quantité à partir d’une photo. Les images restent sur ton appareil.</string>
+	<string>Pour les appels vidéo chiffrés de TakoApp, pour scanner les boîtes de médicaments de Ma pharmacie, et pour que TakoAI estime une quantité à partir d’une photo. Les images restent sur ton appareil.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Pour déverrouiller TakoLogs sans taper ton code.</string>
 	<key>NSHealthShareUsageDescription</key>
@@ -26,7 +26,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pour afficher les ressources de réduction des risques autour de toi. Ta position n’est jamais enregistrée.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Pour enregistrer une note vocale dans ta session. L’enregistrement reste sur ton iPhone.</string>
+	<string>Pour les messages vocaux et les appels chiffrés de TakoApp, et pour enregistrer une note vocale dans ta session.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Pour enregistrer l’image de ta session si tu choisis de la partager.</string>
 	<key>NSSupportsLiveActivities</key>
@@ -62,40 +62,26 @@
 		</dict>
 		<dict>
 			<key>UIApplicationShortcutItemIconSymbolName</key>
-			<string>square.and.pencil</string>
-			<key>UIApplicationShortcutItemTitle</key>
-			<string>Créer une session</string>
-			<key>UIApplicationShortcutItemType</key>
-			<string>com.takohelp.takologs.newsession</string>
-		</dict>
-		<dict>
-			<key>UIApplicationShortcutItemIconSymbolName</key>
 			<string>waveform.path.ecg</string>
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>Session en cours</string>
 			<key>UIApplicationShortcutItemType</key>
 			<string>com.takohelp.takologs.session</string>
 		</dict>
-		<dict>
-			<key>UIApplicationShortcutItemIconSymbolName</key>
-			<string>note.text.badge.plus</string>
-			<key>UIApplicationShortcutItemTitle</key>
-			<string>Note de session</string>
-			<key>UIApplicationShortcutItemType</key>
-			<string>com.takohelp.takologs.note</string>
-		</dict>
-		<dict>
-			<key>UIApplicationShortcutItemIconSymbolName</key>
-			<string>chart.bar.fill</string>
-			<key>UIApplicationShortcutItemTitle</key>
-			<string>Statistiques</string>
-			<key>UIApplicationShortcutItemType</key>
-			<string>com.takohelp.takologs.stats</string>
-		</dict>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
 	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.takohelp.takologs.notices</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 </dict>
 </plist>

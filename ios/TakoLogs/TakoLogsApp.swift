@@ -1,4 +1,6 @@
 import SwiftUI
+import WidgetKit
+import UserNotifications
 
 @main
 struct TakoLogsApp: App {
@@ -47,6 +49,9 @@ struct TakoLogsApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .trophyToasts()
+                .partyMode()
+                .takoCalls()   // 60.0 : écran d'appel TakoApp par-dessus tout
                 .environmentObject(theme)
                 .environmentObject(l10n)
                 .environmentObject(catalog)
@@ -60,6 +65,9 @@ struct TakoLogsApp: App {
                 .environmentObject(prefs)
                 .environmentObject(profile)
                 .task {
+                    #if targetEnvironment(macCatalyst)
+                    MacWindow.configure()
+                    #endif
                     await catalog.load()
                     planner.inbox = inbox
                     live.prefs = prefs
@@ -73,10 +81,11 @@ struct TakoLogsApp: App {
                         return (s.experience.sessionTracks, s.experience.id)
                     }
                     WatchBridge.shared.onQuickAdd = { name in quickAdd(name) }
+                    WatchBridge.shared.onAdd = { name, dose, unit, route, time in watchAdd(name, dose: dose, unit: unit, route: route, time: time) }
                     WatchBridge.shared.activate()
                     WidgetSync.push(journal: journal, catalog: catalog, prefs: prefs, theme: theme)
                     await account.validateSession()
-                    if account.isSignedIn && AppSettings.shared.v.autoSync { await account.sync(journal: journal) }
+                    if account.isSignedIn && AppSettings.shared.isCloud && AppSettings.shared.v.autoSync { await account.sync(journal: journal) }
                     await planner.reschedule(journal: journal, catalog: catalog)
                     // Lien reçu avant que l'interface soit prête (notification, écran verrouillé, Centre de contrôle).
                     if let url = TakoIntentBridge.consumePending() { handle(url) }
@@ -92,9 +101,37 @@ struct TakoLogsApp: App {
                         await CareScheduler.reschedule(journal: journal, catalog: catalog)
                     }
                     WidgetSync.push(journal: journal, catalog: catalog, prefs: prefs, theme: theme)
-                    if BackupService.shared.isConfigured, let d = journal.exportJSON() { BackupService.shared.backup(d) }
+                    // Jamais le journal leurre : il remplaçait la vraie sauvegarde.
+                    if !journal.isDecoy { BackupService.shared.schedule(journal.db) }
+                    CommunityStore.shared.journalSaved(journal)
+                    Trophies.shared.evaluate(journal)
                 }
                 .onOpenURL { url in handle(url) }
+                #if DEBUG
+                // Captures automatiques : `simctl launch … -tlOpen takologs://more`.
+                .task {
+                    let a = ProcessInfo.processInfo.arguments
+                    if let i = a.firstIndex(of: "-tlTheme"), i + 1 < a.count { ThemeStore.shared.settings.fantasy = a[i + 1] }
+                    if let i = a.firstIndex(of: "-tlOpen"), i + 1 < a.count, let u = URL(string: a[i + 1]) {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        handle(u)
+                    }
+                    // 51.9.2 : test de la notification TakoApp (`-tlNotifyFrom <id>`), même chemin que la relève.
+                    if let i = a.firstIndex(of: "-tlNotifyFrom"), i + 1 < a.count {
+                        try? await Task.sleep(for: .seconds(10))
+                        await ChatStore.shared.notifyNewMessages(from: a[i + 1], count: 1, since: 0, lastId: 1)
+                        try? await Task.sleep(for: .seconds(1))
+                        let center = UNUserNotificationCenter.current()
+                        let status = await center.notificationSettings().authorizationStatus.rawValue
+                        let list = await center.deliveredNotifications().map { "\($0.request.identifier) | \($0.request.content.title) | \($0.request.content.body) | \($0.request.content.userInfo["link"] ?? "")" }
+                        let out = "auth=\(status)\n" + list.joined(separator: "\n")
+                        try? out.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("tl-notif-test.txt"), atomically: true, encoding: .utf8)
+                        // Le test ne laisse rien dans le Centre de notifications.
+                        try? await Task.sleep(for: .seconds(8))
+                        center.removeDeliveredNotifications(withIdentifiers: ["takoapp-\(a[i + 1])"])
+                    }
+                }
+                #endif
                 .onReceive(NotificationCenter.default.publisher(for: .takoOpenTips)) { _ in
                     CareScheduler.openTipsRequested = false
                     router.open(.tips)
@@ -104,16 +141,34 @@ struct TakoLogsApp: App {
                     switch phase {
                     case .background: AppLock.shared.didEnterBackground()
                     case .inactive: AppLock.shared.didBecomeInactive()
-                    case .active: AppLock.shared.didBecomeActive()
+                    case .active:
+                        AppLock.shared.didBecomeActive()
+                        // 51.6 : iOS garde une image en cache des contrôles (écran verrouillé) : on les redessine
+                        // pour que le bouton « Ajouter » affiche le logo et non un rond vide.
+                        ControlCenter.shared.reloadAllControls()
+                        Task { await BlogFeed.shared.refresh() }
+                        Task { await SocialStore.shared.refresh() }   // 51.9 : demandes de contact
+                        Task { await ChatStore.shared.refresh() }     // 51.9.1 : messages privés
+                        ChatStore.shared.startForegroundPolling()     // 51.9.2 : notifications pendant l'usage
+                        CallCenter.shared.startRingPolling()          // 60.0 : appels entrants, app ouverte
+                        SessionWatch.shared.start()                   // 60.0 : prises des sessions suivies
+                        ContactShortcuts.refresh()                    // 60.0 : contacts (icône, widget)
+                        Task { await ThemeShop.shared.loadProducts() }   // 51.9 : achats de thèmes
                     @unknown default: break
                     }
                     guard phase == .active else {
                         if phase == .background {
+                            CallCenter.shared.stopRingPolling()
+                            SessionWatch.shared.stop()
+                            ChatStore.shared.backgroundGrace()   // 51.9.3 : relève encore ~25 s après la sortie
                             journal.flush()
+                            BackupService.shared.finishPending()
                             WidgetSync.push(journal: journal, catalog: catalog, prefs: prefs, theme: theme)
+                            RemoteNotices.schedule()   // 51.7 : redemande une relève d'arrière-plan à chaque sortie
                         }
                         return
                     }
+                    Task { await RemoteNotices.check(); RemoteNotices.schedule() }
                     Task {
                         await live.refresh()
                         await planner.refreshAuthorization()
@@ -146,6 +201,52 @@ struct TakoLogsApp: App {
                 router.logsPath = NavigationPath(); router.logsPath.append(id)
             }
         case "logs": router.tab = .logs
+        // 51.2.1
+        case "more": router.tab = .more; router.morePath = NavigationPath()
+        case "takoday": router.morePath = NavigationPath(); router.open(.takoDay)
+        case "changelog": router.morePath = NavigationPath(); router.open(.changelog)
+        case "about": router.morePath = NavigationPath(); router.open(.about)
+        case "tour": AppTour.replay(); NotificationCenter.default.post(name: .takoReplayTour, object: nil)
+        case "intro": NotificationCenter.default.post(name: .takoReplayIntro, object: nil)
+        case "contacts": router.morePath = NavigationPath(); router.open(.contacts)
+        case "messages":
+            router.tab = .chat; router.chatPath = NavigationPath()
+            if let u = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "user" })?.value, !u.isEmpty {
+                router.chatPath.append(AppPage.conversation(u))
+            }
+        case "trophies": router.morePath = NavigationPath(); router.open(.trophies)
+        // 60.0 : session partagée suivie (notification d'une nouvelle prise), Salon, appel
+        case "shared":
+            guard !journal.isDecoy,
+                  let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value else { return }
+            router.morePath = NavigationPath()
+            router.open(.sharedSession(code))
+        case "substance":
+            if let slug = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "slug" })?.value, !slug.isEmpty {
+                router.substancesPath = NavigationPath()
+                router.open(.substance(slug))
+            } else { router.tab = .substances }
+        case "salon":
+            router.tab = .chat; router.chatPath = NavigationPath(); router.chatPath.append(AppPage.salon)
+        case "call":
+            let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            router.tab = .chat; router.chatPath = NavigationPath()
+            if let u = q?.first(where: { $0.name == "user" })?.value, !u.isEmpty {
+                router.chatPath.append(AppPage.conversation(u))
+                if q?.first(where: { $0.name == "start" })?.value == "1" {
+                    CallCenter.shared.start(peer: u, video: q?.first(where: { $0.name == "video" })?.value == "1")
+                }
+            }
+        case "blog":
+            router.morePath = NavigationPath()
+            if let slug = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "slug" })?.value { router.open(.blogPost(slug)) }
+            else { router.open(.blog) }
+        case "labs": router.morePath = NavigationPath(); router.open(.labs)
+        case "takocloud": router.morePath = NavigationPath(); router.open(.takoCloud)
+        case "harm": router.morePath = NavigationPath(); router.open(.harmScale)
+        case "account": router.morePath = NavigationPath(); router.open(.accountHub)
+        case "settings": router.morePath = NavigationPath(); router.open(.appSettings)
+        case "customize": router.morePath = NavigationPath(); router.open(.customize)
         case "stats":
             router.tab = .logs
             router.logsPath = NavigationPath()
@@ -161,9 +262,16 @@ struct TakoLogsApp: App {
             if let id = journal.liveSession(catalog: catalog)?.experience.id ?? journal.recentExperience()?.id {
                 router.logsPath = NavigationPath(); router.logsPath.append(id)
             }
-        case "chat": router.tab = .chat
+        case "chat": router.openTakoAI()
         case "pharmacy": router.open(.pharmacy)
         case "tips": router.open(.tips)
+        case "community": if !journal.isDecoy { router.open(.community) }
+        case "join":
+            // Le code est proposé dans la page : on ne rejoint jamais une session sans un appui.
+            guard !journal.isDecoy else { return }
+            CommunityStore.shared.pendingCode = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value
+            router.morePath = NavigationPath()
+            router.open(.community)
         case "tolerance": router.tab = .logs
         default: router.tab = .home
         }
@@ -176,6 +284,16 @@ struct TakoLogsApp: App {
         let ing = Ingestion(substanceName: sub?.name ?? name, slug: sub?.slug, route: last?.route ?? Route.normalize(sub?.doses.first?.route ?? "Orale"),
                             dose: last?.dose, doseUnit: last?.unit ?? sub?.doses.first?.unit ?? "mg", ingestionTime: Date())
         journal.add(ing, to: journal.recentExperience()?.id)
+        prefs.recordUse(ing)
+    }
+
+    /// 51.6 — ajout détaillé depuis l'Apple Watch.
+    private func watchAdd(_ name: String, dose: Double?, unit: String?, route: String?, time: Date) {
+        let sub = catalog.find(name: name)
+        let ing = Ingestion(substanceName: sub?.name ?? name, slug: sub?.slug,
+                            route: route ?? Route.normalize(sub?.doses.first?.route ?? "Orale"),
+                            dose: dose, doseUnit: unit ?? sub?.doses.first?.unit ?? "mg", ingestionTime: time)
+        journal.add(ing, to: journal.recentExperience(now: time)?.id)
         prefs.recordUse(ing)
     }
 
@@ -213,6 +331,18 @@ enum AppPage: Hashable {
     case logs, chat
     case pharmacy, tips
     case sevrage
+    case community
+    case sharedSession(String)
+    // 51.2.1
+    case accountHub, customize, appSettings, takoCloud, takoDay, developer
+    // 51.4
+    case display, contact, newsletter, admin
+    // 51.7
+    case about
+    // 51.9
+    case contacts, trophies, messages, conversation(String)
+    // 60.0
+    case salon
 }
 
 @MainActor
@@ -227,6 +357,15 @@ final class Router: ObservableObject {
     @Published var chatDraft: String?
     /// Segment affiché dans Logs (0 journal, 1 statistiques, 2 tolérance, 3 frise).
     @Published var logsSegment = 0
+    /// 51.9.2 : une discussion TakoApp est ouverte (on masque la barre d'onglets et sa pastille flottante).
+    @Published var inConversation = false
+
+    /// 51.9.2 : ouvre la discussion Tako AI (épinglée dans TakoApp).
+    func openTakoAI() {
+        tab = .chat
+        chatPath = NavigationPath()
+        chatPath.append(AppPage.chat)
+    }
 
     /// Ouvre une page dans le bon onglet.
     func open(_ page: AppPage) {
@@ -234,7 +373,14 @@ final class Router: ObservableObject {
         case .logs:
             tab = .logs
         case .chat:
+            openTakoAI()
+        case .messages:
+            // 51.9.2 : la messagerie est la racine de l'onglet TakoApp.
             tab = .chat
+            chatPath = NavigationPath()
+        case .conversation, .salon:
+            tab = .chat
+            chatPath.append(page)
         case .substances:
             tab = .substances
         case .substance:
@@ -283,6 +429,10 @@ struct RootView: View {
     @ObservedObject private var lock = AppLock.shared
     /// Lot 12 : intro « Curve » une fois par lancement.
     @State private var showIntro = LaunchIntro.enabled && !LaunchIntro.played
+    /// 51.9.1 : présentation animée après une mise à jour (rejouable depuis Réglages).
+    /// 51.9.2 : l'introduction du premier lancement se revoit aussi depuis Réglages, par-dessus l'app.
+    @State private var cover: RootCover?
+    private enum RootCover: String, Identifiable { case tour, intro; var id: String { rawValue } }
 
     var body: some View {
         ThemedRoot {
@@ -292,6 +442,27 @@ struct RootView: View {
                 OnboardingView()
                     .transition(.opacity)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .takoReplayTour)) { _ in
+            Trophies.shared.event(.onboardingReplay)
+            cover = .tour
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .takoReplayIntro)) { _ in
+            Trophies.shared.event(.onboardingReplay)
+            cover = .intro
+        }
+        .fullScreenCover(item: $cover) { c in
+            ThemedRoot {
+                switch c {
+                case .tour: AppTourView { cover = nil }
+                case .intro: OnboardingView(onFinish: { cover = nil })
+                }
+            }
+        }
+        .task {
+            guard profile.onboardingDone, AppTour.shouldShow else { return }
+            try? await Task.sleep(for: .seconds(2.4))
+            if !lock.isLocked, cover == nil { cover = .tour }
         }
         .overlay {
             if showIntro && !lock.isLocked {
@@ -321,48 +492,105 @@ struct MainTabs: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var add: AddCoordinator
     @EnvironmentObject private var catalog: Catalog
+    @EnvironmentObject private var theme: ThemeStore
+    @ObservedObject private var takoApp = ChatStore.shared
+
+    private var skeuo: Bool { theme.fantasy?.surface == .skeuo }
 
     var body: some View {
+        let _ = (TakoFonts.helvetica = skeuo)
+        let _ = (TakoFonts.systemUI = theme.fantasy?.systemFont == true)
+        let _ = (TakoFonts.designUI = theme.fantasy?.fontDesign)
         TabView(selection: $router.tab) {
             Tab(T("nav.home"), systemImage: "house.fill", value: AppTab.home) {
                 NavigationStack(path: $router.homePath) {
                     HomeView()
-                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0) }
+                        .skeuoChrome()
+                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0).skeuoChrome() }
                 }
             }
             Tab(T("nav.substances"), systemImage: "flask.fill", value: AppTab.substances) {
                 NavigationStack(path: $router.substancesPath) {
                     SubstancesView()
-                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0) }
+                        .skeuoChrome()
+                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0).skeuoChrome() }
                 }
             }
             Tab(T("nav.logs"), systemImage: "book.closed.fill", value: AppTab.logs) {
                 NavigationStack(path: $router.logsPath) {
                     LogsView()
-                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0) }
-                        .navigationDestination(for: Experience.ID.self) { ExperienceDetailView(experienceId: $0) }
+                        .skeuoChrome()
+                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0).skeuoChrome() }
+                        .navigationDestination(for: Experience.ID.self) { ExperienceDetailView(experienceId: $0).skeuoChrome() }
                 }
             }
-            Tab(T("nav.chat"), systemImage: "sparkles", value: AppTab.chat) {
+            // 51.9.2 : onglet TakoApp (bulle + courbe TakoLogs). La messagerie est à la racine, avec la discussion
+            // Tako AI épinglée en haut ; Tako AI s'ouvre par-dessus (router.openTakoAI()).
+            Tab(ChatStore.appName, image: "TabTakoApp", value: AppTab.chat) {
                 NavigationStack(path: $router.chatPath) {
-                    ChatView()
-                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0) }
+                    MessagesHubView()
+                        .skeuoChrome()
+                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0).skeuoChrome() }
                 }
             }
+            .badge(takoApp.totalUnread)
             // Onglet « Plus » : icône = mascotte TakoLogs (image modèle, prend la couleur de l'onglet).
             Tab(T("nav.more"), image: "TabLogo", value: AppTab.more) {
                 NavigationStack(path: $router.morePath) {
                     MoreView()
-                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0) }
+                        .skeuoChrome()
+                        .navigationDestination(for: AppPage.self) { PageRouter(page: $0).skeuoChrome() }
                 }
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory { QuickAccessory() }
+        .tabBarMinimizeBehavior(skeuo ? .never : .onScrollDown)
+        // 51.3 : en Skéomorphisme, la barre d'onglets système est masquée mais son accessoire Liquid Glass restait
+        // affiché (capsule sombre par-dessus la barre iOS 6). L'accessoire n'est posé que hors Skéomorphisme.
+        .modifier(SystemBottomAccessory(enabled: !skeuo, visible: !router.inConversation))
+        // Thème Skéomorphisme : barre d'onglets façon iOS 6 à la place de la barre Liquid Glass.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if skeuo && !router.inConversation {
+                VStack(spacing: 0) {
+                    QuickAccessory()
+                        .frame(height: 50)
+                        .padding(.horizontal, 12)
+                        .background(LinearGradient(colors: [Color(white: 0.93), Color(white: 0.80)], startPoint: .top, endPoint: .bottom))
+                        .overlay(alignment: .top) { Rectangle().fill(Color(white: 0.6)).frame(height: 1) }
+                    SkeuoTabBar(selection: $router.tab, items: [
+                        (AppTab.home, T("nav.home"), "house.fill", false),
+                        (AppTab.substances, T("nav.substances"), "flask.fill", false),
+                        (AppTab.logs, T("nav.logs"), "book.closed.fill", false),
+                        (AppTab.chat, ChatStore.appName, "TabTakoApp", true),
+                        (AppTab.more, T("nav.more"), "TabLogo", true),
+                    ])
+                }
+            }
+        }
+        .onAppear { Skeuo.applyAppearance(skeuo) }
+        .onChange(of: skeuo) { _, on in Skeuo.applyAppearance(on) }
         .sheet(item: $add.request) { req in
             AddIngestionSheet(request: req)
                 .presentationDetents([.large])
                 .presentationBackground(.clear)
+        }
+    }
+}
+
+/// 51.3 : accessoire système de la barre d'onglets, retiré quand le thème dessine sa propre barre.
+private struct SystemBottomAccessory: ViewModifier {
+    let enabled: Bool
+    /// 51.9.2 : faux dans une discussion TakoApp, pour que la pastille ne recouvre pas la barre de saisie.
+    /// On passe par `isEnabled` (et non par un `if`) pour ne pas recréer la TabView et ses piles de navigation.
+    var visible: Bool = true
+    func body(content: Content) -> some View {
+        if enabled {
+            if #available(iOS 26.1, macCatalyst 26.1, *) {
+                content.tabViewBottomAccessory(isEnabled: visible) { QuickAccessory() }
+            } else {
+                content.tabViewBottomAccessory { QuickAccessory() }
+            }
+        } else {
+            content
         }
     }
 }
@@ -406,8 +634,7 @@ struct QuickAccessory: View {
                 }
                 Spacer(minLength: 4)
                 Button { add.requestAdd(experienceId: session?.experience.id) } label: {
-                    Image(systemName: "plus")
-                        .font(.tako(.headline, weight: .bold))
+                    TakoLogoGlyph(size: 19)
                         .frame(width: 34, height: 34)
                         .background(p.accent.opacity(0.9), in: Circle())
                         .foregroundStyle(.white)
@@ -421,95 +648,7 @@ struct QuickAccessory: View {
     }
 }
 
-// MARK: - Menu "Plus"
-
-struct MoreView: View {
-    @EnvironmentObject private var inbox: InboxStore
-    @EnvironmentObject private var account: AccountStore
-    @Environment(\.palette) private var p
-
-    private struct Item: Identifiable {
-        var id: String { key }
-        var page: AppPage
-        var key: String
-        var icon: String
-    }
-
-    private var groups: [(String, [Item])] {
-        [
-            (T("nav.groupKnow"), [
-                Item(page: .compare, key: "nav.compare", icon: "square.split.2x1.fill"),
-                Item(page: .effects, key: "nav.effects", icon: "wand.and.stars"),
-                Item(page: .neuro, key: "nav.neuro", icon: "brain.head.profile"),
-                Item(page: .harmScale, key: "nav.harm", icon: "chart.bar.xaxis"),
-                Item(page: .histoire, key: "nav.histoire", icon: "clock.arrow.circlepath"),
-                Item(page: .blog, key: "nav.blog", icon: "newspaper.fill"),
-            ]),
-            (T("nav.groupHealth"), [
-                Item(page: .pharmacy, key: "x.pharmacy", icon: "pills.fill"),
-                Item(page: .tips, key: "x.tips", icon: "lightbulb.fill"),
-                Item(page: .sevrage, key: "x.sevrage", icon: "leaf.arrow.triangle.circlepath"),
-                Item(page: .reduction, key: "nav.reduction", icon: "cross.case.fill"),
-                Item(page: .alerts, key: "nav.alerts", icon: "exclamationmark.triangle.fill"),
-                Item(page: .alcool, key: "nav.alcool", icon: "wineglass.fill"),
-                Item(page: .purete, key: "nav.purete", icon: "scalemass.fill"),
-                Item(page: .dudit, key: "dudit.kicker", icon: "checklist"),
-            ]),
-            (T("nav.groupYou"), [
-                Item(page: .experiences, key: "nav.experiences", icon: "text.book.closed.fill"),
-                Item(page: .notes, key: "nav.notes", icon: "note.text"),
-                Item(page: .inbox, key: "inbox.title", icon: "tray.fill"),
-                Item(page: .settings, key: "nav.profile", icon: "paintpalette.fill"),
-                Item(page: .account, key: "nav.compte", icon: "person.crop.circle.fill"),
-            ]),
-            (T("nav.pages"), [
-                Item(page: .changelog, key: "nav.changelog", icon: "sparkles.rectangle.stack.fill"),
-                Item(page: .labs, key: "nav.labs", icon: "testtube.2"),
-                Item(page: .legal, key: "legal.title", icon: "doc.text.fill"),
-            ]),
-        ]
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                SectionHeader(kicker: T("nav.more"), title: "TakoLogs", subtitle: T("home.subtitle"), icon: "ellipsis")
-                ForEach(groups, id: \.0) { group in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(group.0).font(.tako(.footnote, weight: .bold)).foregroundStyle(p.secondary).padding(.leading, 6)
-                        GlassEffectContainer(spacing: 10) {
-                            VStack(spacing: 8) {
-                                ForEach(group.1) { item in
-                                    NavigationLink(value: item.page) {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: item.icon).frame(width: 28).foregroundStyle(p.accent)
-                                            Text(item.key == "x.pharmacy" ? TL("Ma pharmacie", "My pharmacy") : (item.key == "x.tips" ? TL("Astuces craving & RdR", "Craving & HR tips") : (item.key == "x.sevrage" ? TL("Sevrage et objectifs", "Quitting & goals") : T(item.key))))
-                                                .font(.tako(.body, weight: .semibold))
-                                            Spacer()
-                                            if item.page == .inbox, inbox.unread > 0 {
-                                                Text("\(inbox.unread)").font(.tako(.caption, weight: .bold)).padding(.horizontal, 8).padding(.vertical, 3)
-                                                    .background(p.accent, in: Capsule()).foregroundStyle(.white)
-                                            }
-                                            Image(systemName: "chevron.right").font(.tako(.caption, weight: .bold)).foregroundStyle(p.secondary)
-                                        }
-                                        .padding(.horizontal, 16).padding(.vertical, 14)
-                                        .frame(maxWidth: .infinity)
-                                        .glassCard(radius: 20, interactive: true)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(16)
-            .padding(.bottom, 90)
-        }
-        .takoScreen()
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
+// MARK: - Menu "Plus" : voir Features/MoreHub.swift (51.2.1)
 
 // MARK: - Routage des pages
 
@@ -520,33 +659,51 @@ struct PageRouter: View {
         switch page {
         case .substances: SubstancesView()
         case .substance(let slug): SubstanceDetailView(slug: slug)
-        case .compare: CompareView()
-        case .effects: EffectsView()
-        case .neuro: NeuroView()
-        case .harmScale: HarmScaleView()
-        case .histoire: HistoireView()
+        case .compare: CompareView().trophy(.compare)
+        case .effects: EffectsView().trophy(.effectsRead)
+        case .neuro: NeuroView().trophy(.neuroRead)
+        case .harmScale: HarmScaleView().trophy(.harmRead)
+        case .histoire: HistoireView().trophy(.histoireRead)
         case .histoireEntry(let slug): HistoireDetailView(slug: slug)
         case .blog: BlogView()
-        case .blogPost(let slug): BlogPostView(slug: slug)
-        case .reduction: ReductionView()
-        case .alerts: AlertsView()
+        case .blogPost(let slug): BlogPostView(slug: slug).trophy(.blogRead)
+        case .reduction: ReductionView().trophy(.reductionRead)
+        case .alerts: AlertsView().trophy(.alertsRead)
         case .alcool: AlcoolView()
         case .purete: PureteView()
         case .dudit: DuditView()
         case .experiences: ExperiencesView()
         case .notes: NotesView()
-        case .changelog: ChangelogView()
+        case .changelog: ChangelogView().trophy(.changelogRead)
+        case .about: AboutTakoLogsView().trophy(.aboutRead)
+        case .contacts: ContactsView()
+        case .messages: MessagesHubView()
+        case .conversation(let id): ConversationView(userId: id)
+        case .salon: SalonView()
+        case .trophies: TrophiesView().trophy(.trophiesRead)
         case .legal: LegalView()
-        case .labs: LabsView()
+        case .labs: LabsView().trophy(.labsRead)
         case .account: AccountView()
         case .settings: SettingsView()
-        case .inbox: InboxView()
+        case .inbox: InboxView().trophy(.inboxRead)
         case .notifications: NotificationSettingsView()
         case .logs: LogsView()
         case .chat: ChatView()
         case .pharmacy: PharmacyView()
-        case .tips: TipsView()
+        case .tips: TipsView().trophy(.tipsRead)
         case .sevrage: SevrageView()
+        case .community: CommunityView().trophy(.communityRead)
+        case .sharedSession(let code): SharedSessionView(code: code)
+        case .accountHub: AccountHubView()
+        case .customize: SettingsView(part: .customize).trophy(.customizeHome)
+        case .appSettings: SettingsView(part: .settings)
+        case .takoCloud: TakoCloudView().trophy(.cloudRead)
+        case .takoDay: TakoDayView().trophy(.takoDay)
+        case .developer: DeveloperView()
+        case .display: DisplaySettingsView()
+        case .contact: ContactView()
+        case .newsletter: NewsletterView()
+        case .admin: AdminConsoleView()
         }
     }
 }

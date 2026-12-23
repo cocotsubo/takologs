@@ -75,7 +75,7 @@ enum CareScheduler {
         let cal = Calendar.current
 
         if p.followUp, let last = journal.experiences.first, let lastIng = last.sortedIngestions.last {
-            let total = (catalog.find(name: lastIng.substanceName)?.curve ?? .fallback).total
+            let total = lastIng.curveParams(catalog.find(name: lastIng.substanceName)).total
             let end = lastIng.ingestionTime.addingTimeInterval(total * 60)
             let when = clamp(end.addingTimeInterval(12 * 3600))
             if when > now && now.timeIntervalSince(lastIng.ingestionTime) < 48 * 3600 {
@@ -138,6 +138,7 @@ enum CareScheduler {
             let pending = await center.pendingNotificationRequests()
             center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("care-pharma-") })
             guard prefs.pharmacyReminders else { return }
+            scheduleStockReminders(items: PharmacyStore.shared.items)
             var count = 0
             for item in PharmacyStore.shared.items where item.active {
                 for t in item.times {
@@ -157,6 +158,56 @@ enum CareScheduler {
                     }
                 }
             }
+        }
+    }
+
+    /// 51.4 : rappels de rupture de stock. Projette la date où le stock passera sous le seuil puis à zéro
+    /// (au rythme du pilulier), et relance chaque matin tant que le stock est bas ou vide.
+    static func scheduleStockReminders(items: [PharmacyItem], now: Date = Date()) {
+        let cal = Calendar.current
+        func morning(_ d: Date) -> Date {
+            let t = cal.date(bySettingHour: 10, minute: 0, second: 0, of: d) ?? d
+            return t > now.addingTimeInterval(60) ? t : (cal.date(byAdding: .day, value: 1, to: t) ?? t)
+        }
+        for item in items where item.active {
+            let left = fmtNumber(item.stock)
+            if item.stock <= 0 {
+                for k in 0..<3 {
+                    let d = morning(cal.date(byAdding: .day, value: k, to: now) ?? now)
+                    add("care-pharma-out-\(item.id)-\(k)", title: TL("🚨 Rupture de stock : \(item.name)", "🚨 Out of stock: \(item.name)"),
+                        body: TL("Tu n’as plus de \(item.name). Passe à la pharmacie ou demande une ordonnance à ton médecin, n’arrête pas un traitement brutalement sans avis médical.",
+                                 "You’re out of \(item.name). Visit a pharmacy or ask your doctor for a prescription; don’t stop a treatment abruptly without medical advice."),
+                        trigger: at(d), info: ["kind": "low", "item": item.id])
+                }
+                continue
+            }
+            if item.isLow {
+                for k in 0..<3 {
+                    let d = morning(cal.date(byAdding: .day, value: k, to: now) ?? now)
+                    let days = item.daysLeft.map { TL(" (environ \($0) j)", " (about \($0) d)") } ?? ""
+                    add("care-pharma-low-\(item.id)-\(k)", title: TL("💊 Stock bas : \(item.name)", "💊 Low stock: \(item.name)"),
+                        body: TL("Il te reste \(left) \(item.form)(s)\(days). Pense à renouveler avant la rupture.",
+                                 "\(left) \(item.form)(s) left\(days). Refill before you run out."),
+                        trigger: at(d), info: ["kind": "low", "item": item.id])
+                }
+                if let n = item.daysLeft, n >= 1 {
+                    let out = morning(cal.date(byAdding: .day, value: n, to: now) ?? now)
+                    add("care-pharma-out-\(item.id)-0", title: TL("🚨 Rupture de stock : \(item.name)", "🚨 Out of stock: \(item.name)"),
+                        body: TL("D’après ton pilulier, ton stock de \(item.name) est épuisé aujourd’hui.", "Based on your schedule, your \(item.name) runs out today."),
+                        trigger: at(out), info: ["kind": "low", "item": item.id])
+                }
+                continue
+            }
+            // Stock encore suffisant : on prévient le jour où il passera sous le seuil.
+            let perDay = item.perTake * Double(item.times.count) * (item.weekdays.isEmpty ? 1 : Double(item.weekdays.count) / 7)
+            guard perDay > 0 else { continue }
+            let daysToLow = Int(((item.stock - item.lowThreshold) / perDay).rounded(.down))
+            guard daysToLow >= 0, daysToLow < 60, let day = cal.date(byAdding: .day, value: daysToLow, to: now) else { continue }
+            let remaining = max(0, Int((item.lowThreshold / perDay).rounded(.down)))
+            add("care-pharma-low-\(item.id)-0", title: TL("💊 Bientôt en rupture : \(item.name)", "💊 Running low soon: \(item.name)"),
+                body: TL("Il ne te restera qu’environ \(remaining) jour(s) de traitement. Pense à renouveler ton stock.",
+                         "Only about \(remaining) day(s) of treatment left. Remember to refill."),
+                trigger: at(morning(day)), info: ["kind": "low", "item": item.id])
         }
     }
 
