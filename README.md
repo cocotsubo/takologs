@@ -6,7 +6,7 @@ Application web / PWA pour suivre sa consommation, consulter des fiches de subst
 
 [takohelp.com](https://takohelp.com) · version **21.1** · [cocotsubo/takologs](https://github.com/cocotsubo/takologs)
 
-> **Nouveau : app iOS native — TakoLogs 50.0.** Code SwiftUI (Liquid Glass, widgets, Live Activity, Apple Watch) dans [`ios/`](ios/). Détails : [`ios/README.md`](ios/README.md).
+> **App iOS native — TakoLogs 60.0.** Code SwiftUI (Liquid Glass, widgets, Live Activity, Apple Watch) dans [`ios/`](ios/). Détails : [`ios/README.md`](ios/README.md).
 
 <p align="center">
   <img src="screenshots/ftp-home-fixed.png" alt="Accueil TakoLogs" width="820" />
@@ -14,7 +14,7 @@ Application web / PWA pour suivre sa consommation, consulter des fiches de subst
 
 ---
 
-## App iOS (TakoLogs 50.0)
+## App iOS (TakoLogs 60.0)
 
 Application **SwiftUI native** (iOS 26) dans le dossier [`ios/`](ios/) : ouvrir `ios/TakoLogs.xcodeproj` (Xcode 26+), choisir sa Team dans *Signing & Capabilities* pour les 3 cibles (TakoLogs, TakoLogsWidgets, TakoLogsWatch), lancer **TakoLogs**.
 
@@ -24,9 +24,11 @@ Application **SwiftUI native** (iOS 26) dans le dossier [`ios/`](ios/) : ouvrir 
 - **Substances personnalisées** (comme PsychonautWiki Journal), statistiques et récits par fiche.
 - Pharmacie (scan des boîtes, rappels, historique), Sevrage, rapport PDF pour un médecin.
 - **TakoAI** qui agit dans l’app (session, note, rappel, recherche) avec journal de ses actions ; suppressions refusées.
+- **TakoApp** : messagerie chiffrée de bout en bout avec messages vocaux, partage de session, fonds d’écran, appels vocaux et vidéo chiffrés, Salon public et alertes de session suivie.
+- Fiches de substances avec **molécule 3D animée**, articles en blocs, nouveaux thèmes (Léopard, Encyclopédie, Archives, Futuriste, Rétro 1 bit).
 - Synchronisation avec le compte du site ; correctif serveur dans [`ios/server-patch/`](ios/server-patch/LISEZ-MOI.md).
 
-Historique détaillé des lots : `ios/LOT-01-STABILISATION.md` → `ios/LOT-10-SUITE.md`. Statut : **à tester** (compilé et validé partiellement sur iPhone).
+Historique détaillé des lots : `ios/LOT-01-STABILISATION.md` → `ios/LOT-17-V60-TAKOAPP.md`. Dernière version : **60.0** (build 64).
 
 ---
 
