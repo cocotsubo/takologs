@@ -334,6 +334,28 @@ struct ShulginPoint: Codable, Hashable, Identifiable {
     }
 }
 
+/// Prise supprimée, gardée dans sa session : sans cette trace, la synchro reprendrait la prise d'une copie plus ancienne.
+/// Même format que l'app Android et le serveur : `deletedIngestions: [{ "id", "at" }]`.
+struct DeletedIngestion: Codable, Hashable {
+    var id: String
+    var at: Date?
+
+    enum CodingKeys: String, CodingKey { case id, at }
+    init(id: String, at: Date?) { self.id = id; self.at = at }
+    /// Lecture souple : objet `{id, at}` ou simple id.
+    init(from decoder: Decoder) throws {
+        if let raw = try? decoder.singleValueContainer().decode(String.self) { id = raw; return }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? c.lenientDouble(.id).map { String(Int64($0)) } ?? ""
+        at = c.lenientDate(.at)
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        if let at { try c.encode(ISO.string(at), forKey: .at) }
+    }
+}
+
 struct Experience: Codable, Identifiable, Hashable {
     var id: String
     var title: String
@@ -357,6 +379,8 @@ struct Experience: Codable, Identifiable, Hashable {
     var modifiedAt: Date? = nil
     /// Lot 09 : compte rendu structuré (clé de section → texte).
     var report: [String: String] = [:]
+    /// Prises supprimées de cette session (voir `DeletedIngestion`).
+    var deletedIngestions: [DeletedIngestion] = []
 
     init(id: String = UUID().uuidString, title: String = "", experienceDate: Date = Date(), notes: String = "",
          feeling: Int? = nil, shulgin: String? = nil, shulginLog: [ShulginPoint] = [], media: [JSONValue] = [],
@@ -377,7 +401,7 @@ struct Experience: Codable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, experienceDate, notes, feeling, shulgin, shulginLog, media, tracks, heartRate, timedNotes, ingestions
-        case favorite, location, stomach, modifiedAt, report
+        case favorite, location, stomach, modifiedAt, report, deletedIngestions
     }
 
     init(from decoder: Decoder) throws {
@@ -399,6 +423,7 @@ struct Experience: Codable, Identifiable, Hashable {
         stomach = try? c.decodeIfPresent(String.self, forKey: .stomach)
         modifiedAt = c.lenientDate(.modifiedAt)
         report = (try? c.decodeIfPresent([String: String].self, forKey: .report)) ?? [:]
+        deletedIngestions = ((try? c.decodeIfPresent([DeletedIngestion].self, forKey: .deletedIngestions)) ?? []).filter { !$0.id.isEmpty }
         for i in ingestions.indices { ingestions[i].experienceId = id }
     }
 
@@ -421,9 +446,33 @@ struct Experience: Codable, Identifiable, Hashable {
         try c.encodeIfPresent(stomach, forKey: .stomach)
         if let modifiedAt { try c.encode(ISO.string(modifiedAt), forKey: .modifiedAt) }
         if !report.isEmpty { try c.encode(report, forKey: .report) }
+        if !deletedIngestions.isEmpty { try c.encode(deletedIngestions, forKey: .deletedIngestions) }
     }
 
     var sortedIngestions: [Ingestion] { ingestions.sorted { $0.ingestionTime < $1.ingestionTime } }
+
+    /// Retire une prise et garde la trace de sa suppression.
+    mutating func removeIngestion(id: String, at date: Date) {
+        deletedIngestions.removeAll { $0.id == id }
+        deletedIngestions.append(DeletedIngestion(id: id, at: date))
+        ingestions.removeAll { $0.id == id }
+    }
+
+    /// Ajoute les suppressions d'une autre version de la session, puis retire toutes les prises supprimées.
+    func withDeletions(of other: Experience? = nil) -> Experience {
+        var gone = deletedIngestions
+        for d in other?.deletedIngestions ?? [] {
+            if let i = gone.firstIndex(where: { $0.id == d.id }) {
+                if (d.at ?? .distantPast) > (gone[i].at ?? .distantPast) { gone[i] = d }
+            } else { gone.append(d) }
+        }
+        guard !gone.isEmpty else { return self }
+        let ids = Set(gone.map(\.id))
+        var e = self
+        e.deletedIngestions = gone
+        e.ingestions.removeAll { ids.contains($0.id) }
+        return e
+    }
 }
 
 struct ToleranceEntry: Codable, Identifiable, Hashable {
@@ -460,5 +509,24 @@ struct JournalDB: Codable, Hashable {
         experiences = (try? c.decodeIfPresent([Experience].self, forKey: .experiences)) ?? []
         tolerance = (try? c.decodeIfPresent([ToleranceEntry].self, forKey: .tolerance)) ?? []
         deleted = (try? c.decodeIfPresent([String].self, forKey: .deleted)) ?? []
+    }
+
+    /// Fusionne un autre journal (serveur, sauvegarde), session par session.
+    /// - Les suppressions des deux côtés sont respectées : sessions (`deleted`) et prises (`deletedIngestions`).
+    /// - Pour une même session, la version modifiée le plus récemment gagne ; une session modifiée ici depuis la dernière
+    ///   synchronisation n'est plus écrasée par l'ancienne copie du serveur (modifications hors ligne perdues avant).
+    mutating func merge(_ other: JournalDB, lastSync: Date?) {
+        let gone = Set(deleted).union(other.deleted)
+        var byId = Dictionary(experiences.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for r in other.experiences {
+            guard let l = byId[r.id] else { byId[r.id] = r.withDeletions(); continue }
+            let lm = l.modifiedAt ?? .distantPast, rm = r.modifiedAt ?? .distantPast
+            // Modifiée ici depuis la dernière synchro et au moins aussi récente : on garde la version locale.
+            let keepLocal = rm <= lm && lm > (lastSync ?? .distantPast)
+            byId[r.id] = keepLocal ? l.withDeletions(of: r) : r.withDeletions(of: l)
+        }
+        for id in gone { byId.removeValue(forKey: id) }
+        deleted = Array(gone)
+        experiences = Array(byId.values)
     }
 }

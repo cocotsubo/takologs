@@ -275,8 +275,9 @@ final class JournalStore: ObservableObject {
     func deleteIngestion(id: String) {
         mutate { d in
             for ei in d.experiences.indices where d.experiences[ei].ingestions.contains(where: { $0.id == id }) {
-                d.experiences[ei].ingestions.removeAll { $0.id == id }
-                d.experiences[ei].modifiedAt = Date()
+                let now = Date()
+                d.experiences[ei].removeIngestion(id: id, at: now)
+                d.experiences[ei].modifiedAt = now
             }
             Self.rebuildTolerance(in: &d)
         }
@@ -460,25 +461,10 @@ final class JournalStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Fusion "par id" (même logique que journal-api.php : les éléments entrants gagnent).
-    /// Fusionne un autre journal (serveur, sauvegarde).
-    /// - Les suppressions des deux côtés sont respectées.
-    /// - Pour une même session, la version modifiée le plus récemment gagne ; une session modifiée ici depuis la dernière
-    ///   synchronisation n'est plus écrasée par l'ancienne copie du serveur (modifications hors ligne perdues avant).
+    /// Fusionne un autre journal (serveur, sauvegarde) : règles dans `JournalDB.merge`.
     func merge(_ other: JournalDB, lastSync: Date? = nil) {
-        let deleted = Set(db.deleted).union(other.deleted)
-        var byId = Dictionary(db.experiences.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for r in other.experiences {
-            guard let l = byId[r.id] else { byId[r.id] = r; continue }
-            let lm = l.modifiedAt ?? .distantPast, rm = r.modifiedAt ?? .distantPast
-            if rm > lm { byId[r.id] = r }
-            else if lm > (lastSync ?? .distantPast) { continue }   // modifiée ici depuis la dernière synchro
-            else { byId[r.id] = r }
-        }
-        for id in deleted { byId.removeValue(forKey: id) }
         mutate { d in
-            d.deleted = Array(deleted)
-            d.experiences = Array(byId.values)
+            d.merge(other, lastSync: lastSync)
             Self.rebuildTolerance(in: &d)
         }
         scheduleSave()
