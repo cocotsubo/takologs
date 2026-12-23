@@ -222,8 +222,7 @@ final class JournalStore: ObservableObject {
         db.experiences.first { $0.id == id }?.timedNotes.flatMap(\.attachments).forEach(NoteMedia.delete)
         mutate { d in
             d.experiences.removeAll { $0.id == id }
-            if !d.deleted.contains(id) { d.deleted.append(id) }
-            if d.deleted.count > 5000 { d.deleted.removeFirst(d.deleted.count - 5000) }
+            d.markDeleted(id)
             Self.rebuildTolerance(in: &d)
         }
         scheduleSave()
@@ -274,10 +273,7 @@ final class JournalStore: ObservableObject {
 
     func deleteIngestion(id: String) {
         mutate { d in
-            for ei in d.experiences.indices where d.experiences[ei].ingestions.contains(where: { $0.id == id }) {
-                d.experiences[ei].ingestions.removeAll { $0.id == id }
-                d.experiences[ei].modifiedAt = Date()
-            }
+            d.deleteIngestion(id: id, at: Date())
             Self.rebuildTolerance(in: &d)
         }
         scheduleSave()
@@ -438,11 +434,9 @@ final class JournalStore: ObservableObject {
         guard !exps.isEmpty else { throw ImportError.empty }
         var added = 0
         var incoming: [Experience] = []
-        let existingIds = Set(db.experiences.map(\.id))
-        for var e in exps {
-            if existingIds.contains(e.id) { e.id = UUID().uuidString }
-            for i in e.ingestions.indices { e.ingestions[i].experienceId = e.id }
-            incoming.append(e)
+        let existingIds = Set(db.experiences.map(\.id)), gone = Set(db.deleted)
+        for e in exps {
+            incoming.append(JournalDB.readyToImport(e, existing: existingIds, gone: gone))
             added += 1
         }
         mutate { d in
@@ -460,25 +454,10 @@ final class JournalStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Fusion "par id" (même logique que journal-api.php : les éléments entrants gagnent).
-    /// Fusionne un autre journal (serveur, sauvegarde).
-    /// - Les suppressions des deux côtés sont respectées.
-    /// - Pour une même session, la version modifiée le plus récemment gagne ; une session modifiée ici depuis la dernière
-    ///   synchronisation n'est plus écrasée par l'ancienne copie du serveur (modifications hors ligne perdues avant).
+    /// Fusionne un autre journal (serveur, sauvegarde) : règles dans `JournalDB.merge`.
     func merge(_ other: JournalDB, lastSync: Date? = nil) {
-        let deleted = Set(db.deleted).union(other.deleted)
-        var byId = Dictionary(db.experiences.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for r in other.experiences {
-            guard let l = byId[r.id] else { byId[r.id] = r; continue }
-            let lm = l.modifiedAt ?? .distantPast, rm = r.modifiedAt ?? .distantPast
-            if rm > lm { byId[r.id] = r }
-            else if lm > (lastSync ?? .distantPast) { continue }   // modifiée ici depuis la dernière synchro
-            else { byId[r.id] = r }
-        }
-        for id in deleted { byId.removeValue(forKey: id) }
         mutate { d in
-            d.deleted = Array(deleted)
-            d.experiences = Array(byId.values)
+            d.merge(other, lastSync: lastSync)
             Self.rebuildTolerance(in: &d)
         }
         scheduleSave()

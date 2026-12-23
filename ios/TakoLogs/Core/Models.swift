@@ -450,7 +450,8 @@ struct ToleranceEntry: Codable, Identifiable, Hashable {
 struct JournalDB: Codable, Hashable {
     var experiences: [Experience] = []
     var tolerance: [ToleranceEntry] = []
-    /// Synchronisation : ids des sessions supprimées (sinon le serveur les renvoyait à la synchro suivante).
+    /// Synchronisation : ids des sessions et des prises supprimées (sinon le serveur les renvoyait à la synchro suivante).
+    /// Même liste que l'app Android et le serveur.
     var deleted: [String] = []
 
     init() {}
@@ -460,5 +461,58 @@ struct JournalDB: Codable, Hashable {
         experiences = (try? c.decodeIfPresent([Experience].self, forKey: .experiences)) ?? []
         tolerance = (try? c.decodeIfPresent([ToleranceEntry].self, forKey: .tolerance)) ?? []
         deleted = (try? c.decodeIfPresent([String].self, forKey: .deleted)) ?? []
+    }
+
+    /// Note l'id d'une session ou d'une prise supprimée (5000 au plus : les plus anciens partent).
+    mutating func markDeleted(_ id: String) {
+        if !deleted.contains(id) { deleted.append(id) }
+        if deleted.count > 5000 { deleted.removeFirst(deleted.count - 5000) }
+    }
+
+    /// Supprime une prise et note son id : sans cela, la synchro la reprenait d'une copie plus ancienne de la session.
+    mutating func deleteIngestion(id: String, at date: Date) {
+        var found = false
+        for ei in experiences.indices where experiences[ei].ingestions.contains(where: { $0.id == id }) {
+            experiences[ei].ingestions.removeAll { $0.id == id }
+            experiences[ei].modifiedAt = date
+            found = true
+        }
+        if found { markDeleted(id) }
+    }
+
+    /// Fusionne un autre journal (serveur, sauvegarde), session par session.
+    /// - Les suppressions des deux côtés sont respectées, sessions et prises, quelle que soit la version gardée.
+    /// - Pour une même session, la version modifiée le plus récemment gagne ; une session modifiée ici depuis la dernière
+    ///   synchronisation n'est plus écrasée par l'ancienne copie du serveur (modifications hors ligne perdues avant).
+    mutating func merge(_ other: JournalDB, lastSync: Date?) {
+        let gone = Set(deleted).union(other.deleted)
+        var byId = Dictionary(experiences.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for r in other.experiences {
+            guard let l = byId[r.id] else { byId[r.id] = r; continue }
+            let lm = l.modifiedAt ?? .distantPast, rm = r.modifiedAt ?? .distantPast
+            if rm > lm { byId[r.id] = r }
+            else if lm > (lastSync ?? .distantPast) { continue }   // modifiée ici depuis la dernière synchro
+            else { byId[r.id] = r }
+        }
+        for id in gone { byId.removeValue(forKey: id) }
+        let known = Set(deleted)
+        deleted += other.deleted.filter { !known.contains($0) }   // ordre gardé : au-delà de 5000, les plus anciens partent
+        experiences = byId.values.map { e in
+            guard e.ingestions.contains(where: { gone.contains($0.id) }) else { return e }
+            var e = e
+            e.ingestions.removeAll { gone.contains($0.id) }
+            return e
+        }
+    }
+
+    /// Prépare une session importée : une session ou une prise supprimée auparavant doit pouvoir revenir (nouvel id).
+    static func readyToImport(_ session: Experience, existing: Set<String>, gone: Set<String>) -> Experience {
+        var e = session
+        if existing.contains(e.id) || gone.contains(e.id) { e.id = UUID().uuidString }
+        for i in e.ingestions.indices {
+            e.ingestions[i].experienceId = e.id
+            if gone.contains(e.ingestions[i].id) { e.ingestions[i].id = UUID().uuidString }
+        }
+        return e
     }
 }
